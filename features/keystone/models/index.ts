@@ -4,6 +4,8 @@ import * as Sportsbook from './Sportsbook';
 import * as SportsbookP0 from './SportsbookP0';
 import * as Customer from './Customer';
 import * as SportsbookFull from './SportsbookFull';
+import { OAuthApp } from './OAuthApp';
+import { OAuthToken } from './OAuthToken';
 
 const rawModels = {
   User,
@@ -12,6 +14,8 @@ const rawModels = {
   ...SportsbookP0,
   ...Customer,
   ...SportsbookFull,
+  OAuthApp,
+  OAuthToken,
 };
 
 // Sidebar visibility follows the role: a list whose query access denies the session is hidden from navigation

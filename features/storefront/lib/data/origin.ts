@@ -4,7 +4,7 @@ import { headers } from 'next/headers'
 export async function storefrontOrigin() {
   const configured = process.env.PUBLIC_APP_URL
   if (configured) { try { return new URL(configured).origin } catch {} }
-  const list = await headers()
-  const host = list.get('x-forwarded-host') ?? list.get('host') ?? 'localhost'
-  return `${list.get('x-forwarded-proto') ?? 'https'}://${host}`
+  // APP_URL, else the Host this request arrived on; X-Forwarded-* is never read.
+  const { originFromHeaders } = await import('@/features/keystone/mcp-oauth/core')
+  return originFromHeaders(await headers()) ?? 'http://localhost'
 }

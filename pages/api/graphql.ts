@@ -5,6 +5,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { keystoneContext } from '../../features/keystone/context'
 import { runWithTenantScope } from '../../features/keystone/tenant-scope'
 import { operatorSessionTenant } from '../../features/keystone'
+import { useMcpScopeGuard } from '../../features/keystone/mcp-oauth/guard'
 import { constraintRefusal } from '../../features/keystone/lib/constraint-errors'
 
 // Production keeps Yoga's masking, except a resolver's own refusal code (UPPER_SNAKE, e.g. DUAL_CONTROL_REQUIRED):
@@ -25,7 +26,7 @@ function operatorCodeOrMasked(error:unknown,message:string,isDev?:boolean){
 }
 
 export const config={api:{bodyParser:{sizeLimit:'256kb'}}}
-const yoga=createYoga({graphqlEndpoint:'/api/graphql',schema:keystoneContext.graphql.schema,graphiql:false,maskedErrors:process.env.NODE_ENV==='production'?{maskError:operatorCodeOrMasked}:false,context:({req,res}:{req:any;res:any})=>keystoneContext.withRequest(req,res),multipart:false})
+const yoga=createYoga({graphqlEndpoint:'/api/graphql',schema:keystoneContext.graphql.schema,graphiql:false,maskedErrors:process.env.NODE_ENV==='production'?{maskError:operatorCodeOrMasked}:false,context:({req,res}:{req:any;res:any})=>keystoneContext.withRequest(req,res),multipart:false,plugins:[useMcpScopeGuard()]})
 export default async function handler(req:NextApiRequest,res:NextApiResponse){
  if(req.method!=='GET'&&req.method!=='POST'){res.setHeader('allow','GET, POST');return res.status(405).json({errors:[{message:'Method not allowed'}]})}
  // Tenant comes only from the signed operator session through the narrow bootstrap read; the whole request (session data, resolvers) then runs in that tenant's scope.
