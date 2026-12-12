@@ -28,19 +28,19 @@ const skip = ({ page, pageSize }: Paging) => (page - 1) * pageSize;
  * List rows only. Per-journal debit/credit totals, per-run differences and player available
  * balances are exact SQL aggregates computed by the server screen (lib/aggregates.ts).
  */
-export async function getFinanceOverview({ journals, payments, runs }: { journals: Paging; payments: Paging; runs: Paging }): Promise<KeystoneResponse<FinanceOverview>> {
+export async function getFinanceOverview({ journals, payments, runs, range = {} }: { journals: Paging; payments: Paging; runs: Paging; range?: { gte?: string; lt?: string } }): Promise<KeystoneResponse<FinanceOverview>> {
   const base = await platformRead<any>(`
-    query FinanceOverview($jTake: Int!, $jSkip: Int!, $pTake: Int!, $pSkip: Int!, $rTake: Int!, $rSkip: Int!) {
-      journalTransactions(orderBy: [{ effectiveAt: desc }, { id: desc }], take: $jTake, skip: $jSkip) { id type status effectiveAt }
-      journalTransactionsCount
-      paymentIntents(orderBy: [{ createdAt: desc }, { id: desc }], take: $pTake, skip: $pSkip) { id type amountMinor currency status createdAt player { id subject } }
-      paymentIntentsCount
-      reconciliationRuns(orderBy: [{ createdAt: desc }, { id: desc }], take: $rTake, skip: $rSkip) { id type windowFrom windowTo status }
-      reconciliationRunsCount
+    query FinanceOverview($jw: JournalTransactionWhereInput!, $pw: PaymentIntentWhereInput!, $rw: ReconciliationRunWhereInput!, $jTake: Int!, $jSkip: Int!, $pTake: Int!, $pSkip: Int!, $rTake: Int!, $rSkip: Int!) {
+      journalTransactions(where: $jw, orderBy: [{ effectiveAt: desc }, { id: desc }], take: $jTake, skip: $jSkip) { id type status effectiveAt }
+      journalTransactionsCount(where: $jw)
+      paymentIntents(where: $pw, orderBy: [{ createdAt: desc }, { id: desc }], take: $pTake, skip: $pSkip) { id type amountMinor currency status createdAt player { id subject } }
+      paymentIntentsCount(where: $pw)
+      reconciliationRuns(where: $rw, orderBy: [{ createdAt: desc }, { id: desc }], take: $rTake, skip: $rSkip) { id type windowFrom windowTo status }
+      reconciliationRunsCount(where: $rw)
       openReconItems: reconciliationItemsCount(where: { status: { equals: OPEN } })
       players(where: { status: { equals: ACTIVE } }, orderBy: [{ subject: asc }], take: 100) { id subject }
     }
-  `, { jTake: journals.pageSize, jSkip: skip(journals), pTake: payments.pageSize, pSkip: skip(payments), rTake: runs.pageSize, rSkip: skip(runs) });
+  `, { jw: Object.keys(range).length ? { effectiveAt: range } : {}, pw: Object.keys(range).length ? { createdAt: range } : {}, rw: Object.keys(range).length ? { createdAt: range } : {}, jTake: journals.pageSize, jSkip: skip(journals), pTake: payments.pageSize, pSkip: skip(payments), rTake: runs.pageSize, rSkip: skip(runs) });
   if (!base.success) return base;
   return {
     success: true,
@@ -83,29 +83,30 @@ export type ReconciliationItemStatusFilter = (typeof itemStatuses)[number];
 const itemFields = `id internalReference providerReference differenceMinor currency status createdAt run { id type } resolutionJournal { id }`;
 
 /** Exception worklist (searchable, status-filterable, paginated), safeguarding register/controls and adjustment requests. */
-export async function getReconciliationWorkspace({ items, controls, adjustments, search, status }: { items: Paging; controls: Paging; adjustments: Paging; search?: string; status?: ReconciliationItemStatusFilter }): Promise<KeystoneResponse<ReconciliationWorkspace>> {
+export async function getReconciliationWorkspace({ items, controls, adjustments, search, status, range = {} }: { items: Paging; controls: Paging; adjustments: Paging; search?: string; status?: ReconciliationItemStatusFilter; range?: { gte?: string; lt?: string } }): Promise<KeystoneResponse<ReconciliationWorkspace>> {
   const where = {
     AND: [
       search ? { OR: [{ internalReference: { contains: search, mode: "insensitive" } }, { providerReference: { contains: search, mode: "insensitive" } }, { id: { equals: search } }] } : {},
       status && itemStatuses.includes(status) ? { status: { equals: status } } : {},
+      Object.keys(range).length ? { createdAt: range } : {},
     ],
   };
   const response = await platformRead<any>(`
-    query ReconciliationWorkspace($where: ReconciliationItemWhereInput!, $iTake: Int!, $iSkip: Int!, $cTake: Int!, $cSkip: Int!, $aTake: Int!, $aSkip: Int!) {
+    query ReconciliationWorkspace($where: ReconciliationItemWhereInput!, $cw: SafeguardingReconciliationWhereInput!, $aw: LedgerAdjustmentRequestWhereInput!, $iTake: Int!, $iSkip: Int!, $cTake: Int!, $cSkip: Int!, $aTake: Int!, $aSkip: Int!) {
       runCount: reconciliationRunsCount
       completedRuns: reconciliationRunsCount(where: { status: { equals: COMPLETED } })
       reconciliationItems(where: $where, orderBy: [{ createdAt: desc }, { id: desc }], take: $iTake, skip: $iSkip) { ${itemFields} }
       itemTotal: reconciliationItemsCount(where: $where)
       openItems: reconciliationItemsCount(where: { status: { equals: OPEN } })
       safeguardingAccounts(orderBy: [{ createdAt: asc }, { id: asc }], take: 100) { id accountReference classification currency status }
-      safeguardingReconciliations(orderBy: [{ asOf: desc }, { id: desc }], take: $cTake, skip: $cSkip) { id asOf differenceMinor status safeguardingAccount { id currency accountReference } }
-      controlTotal: safeguardingReconciliationsCount
+      safeguardingReconciliations(where: $cw, orderBy: [{ asOf: desc }, { id: desc }], take: $cTake, skip: $cSkip) { id asOf differenceMinor status safeguardingAccount { id currency accountReference } }
+      controlTotal: safeguardingReconciliationsCount(where: $cw)
       shortfalls: safeguardingReconciliationsCount(where: { status: { equals: SHORTFALL } })
-      ledgerAdjustmentRequests(orderBy: [{ createdAt: desc }, { id: desc }], take: $aTake, skip: $aSkip) { id amountMinor currency direction reasonCode evidence status createdAt account { id key player { id } } journalTransaction { id } }
-      adjustmentTotal: ledgerAdjustmentRequestsCount
+      ledgerAdjustmentRequests(where: $aw, orderBy: [{ createdAt: desc }, { id: desc }], take: $aTake, skip: $aSkip) { id amountMinor currency direction reasonCode evidence status createdAt account { id key player { id } } journalTransaction { id } }
+      adjustmentTotal: ledgerAdjustmentRequestsCount(where: $aw)
       pendingAdjustments: ledgerAdjustmentRequestsCount(where: { status: { equals: PENDING } })
     }
-  `, { where, iTake: items.pageSize, iSkip: skip(items), cTake: controls.pageSize, cSkip: skip(controls), aTake: adjustments.pageSize, aSkip: skip(adjustments) });
+  `, { where, cw: Object.keys(range).length ? { asOf: range } : {}, aw: Object.keys(range).length ? { createdAt: range } : {}, iTake: items.pageSize, iSkip: skip(items), cTake: controls.pageSize, cSkip: skip(controls), aTake: adjustments.pageSize, aSkip: skip(adjustments) });
   if (!response.success) return response;
   const data = response.data;
   return {

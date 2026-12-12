@@ -11,6 +11,7 @@ import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } f
 import { allowedParam, pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from '../lib/paging'
 import { getReconciliationWorkspace } from './actions'
 import { openDifferenceTotals } from '../lib/aggregates'
+import { dateRangeFrom, rangeWhereGql } from '../lib/dateRange'
 import { ReconciliationPageClient } from './screens/ReconciliationPageClient'
 
 const itemStatuses = ['OPEN', 'MATCHED', 'RESOLVED'] as const
@@ -27,7 +28,8 @@ export async function ReconciliationScreen({ searchParams }: { searchParams?: Pl
   if (!operator) return <OperatorShell active="Reconciliation" title="Reconciliation & safeguarding"><TenantRequired/></OperatorShell>
   const items = { page: pageFrom(params), pageSize: PLATFORM_PAGE_SIZE }, controls = { page: pageFrom({ page: params.cpage }), pageSize: 25 }, adjustments = { page: pageFrom({ page: params.apage }), pageSize: 25 }
   const search = searchFrom(params), status = allowedParam(params, 'status', itemStatuses)
-  const result = await getReconciliationWorkspace({ items, controls, adjustments, search, status })
+  const range = dateRangeFrom(params)
+  const result = await getReconciliationWorkspace({ items, controls, adjustments, search, status, range: rangeWhereGql(range) })
   const shell = (children: ReactNode, state?: { tone: 'ok' | 'alert'; meta: string }) => <OperatorShell active="Reconciliation" title="Reconciliation & safeguarding" tenantName={operator.tenantName} tone={state?.tone ?? 'alert'} meta={state?.meta}>{children}</OperatorShell>
   if (!result.success) return shell(<ReadFailed subject="reconciliation records"/>)
   const data = result.data
@@ -54,7 +56,7 @@ export async function ReconciliationScreen({ searchParams }: { searchParams?: Pl
   return shell(<ReconciliationPageClient forms={forms} trailing={trailing} data={{
     metrics: { runCount: data.runCount, completedRuns: data.completedRuns, openItems: data.openItems, openDifferences: differences.size ? moneyTotals(differences) : 'None', controlTotal: data.controlTotal, shortfalls: data.shortfalls, adjustmentTotal: data.adjustmentTotal, pendingAdjustments: data.pendingAdjustments },
     items: data.items.map((item) => ({ id: item.id, run: item.run ? item.run.type ? statusText(item.run.type) : 'Reconciliation run' : '—', runId: item.run?.id ?? null, createdAt: dateTime(item.createdAt), internalReference: item.internalReference || '—', providerReference: item.providerReference || '—', difference: money(item.differenceMinor, item.currency), status: item.status, resolution: item.resolutionJournal ? 'Corrected in the ledger' : null })),
-    itemPage: { ...items, total: data.itemTotal }, search, status,
+    itemPage: { ...items, total: data.itemTotal }, search, status, range: { from: range.from, to: range.to },
     accounts: data.accounts.map((item) => ({ id: item.id, reference: item.accountReference || '—', shortId: shortId(item.id), classification: item.classification ? statusText(item.classification) : 'Not recorded', currency: item.currency || '—', status: item.status })),
     controls: data.controls.map((item) => ({ id: item.id, reference: 'Funds check', account: item.safeguardingAccount?.accountReference || '—', asOf: dateTime(item.asOf), difference: money(item.differenceMinor, item.safeguardingAccount?.currency), status: item.status })),
     controlPage: { ...controls, total: data.controlTotal },

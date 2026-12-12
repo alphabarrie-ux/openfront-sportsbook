@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Mono, PillLink, Track } from "../../components/kit";
 import { MetricGrid, RecordList, StatusBadge, statusDotTone } from "../../components/WorkflowUI";
 import { hrefWith } from "../../lib/paging";
+import { DateRangeFilter } from "../../components/DateRangeFilter";
 
 export type FinanceJournalRow = { id: string; reference: string; effectiveAt: string; type: string; amounts: string; state: string };
 export type FinancePaymentRow = { id: string; player: string; type: string; amount: string; status: string | null };
@@ -11,6 +12,7 @@ export type FinanceRunRow = { id: string; reference: string; window: string; dif
 export type FinanceListPage = { page: number; pageSize: number; total: number };
 
 export type FinancePageData = {
+  range: { from?: string; to?: string };
   metrics: { journalTotal: number; balanced: string; balancedDetail: string; available: string; availableDetail: string; openReconItems: number };
   journals: FinanceJournalRow[];
   journalPage: FinanceListPage;
@@ -29,7 +31,7 @@ function needsAttentionFirst<T>(rows: T[], status: (row: T) => string | null) {
 
 /** Finance lists with independent URL pages (?jpage, ?rpage, ?ppage); forms are rendered by the server screen. */
 export function FinancePageClient({ data, forms }: { data: FinancePageData; forms: ReactNode }) {
-  const pages = { jpage: data.journalPage.page, rpage: data.runPage.page, ppage: data.paymentPage.page };
+  const pages = { jpage: data.journalPage.page, rpage: data.runPage.page, ppage: data.paymentPage.page, from: data.range.from, to: data.range.to };
   const hrefFor = (key: keyof typeof pages) => (next: number) => hrefWith(basePath, { ...pages, [key]: next === 1 ? undefined : next });
   const pendingPayments = data.payments.filter((payment) => statusDotTone(payment.status) === "wait").length;
   const unbalanced = data.journals.filter((journal) => journal.state === "UNBALANCED").length;
@@ -40,7 +42,8 @@ export function FinancePageClient({ data, forms }: { data: FinancePageData; form
       { label: "Balanced journals", value: data.metrics.balanced, detail: data.metrics.balancedDetail, tone: unbalanced ? "alert" : "ok" },
       { label: "Player available", value: data.metrics.available, detail: data.metrics.availableDetail },
     ]} />
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <DateRangeFilter />
       <Track label="Finance areas">
         <PillLink size="sm" href={`${basePath}/reconciliation`}>Reconciliation</PillLink>
       </Track>

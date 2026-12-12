@@ -3,6 +3,7 @@ import { EXPORT_NAMES, type ExportType } from '../../sportsbook/operations/data-
 import { approvalTitle, dateTime, jsonText, statusText } from '../lib/format'
 import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from '../lib/operator'
 import { allowedParam, pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from '../lib/paging'
+import { dateRangeFrom, rangeWhere } from '../lib/dateRange'
 import { ApprovalsPageClient } from './screens/ApprovalsPageClient'
 
 const approvalStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'] as const
@@ -14,9 +15,9 @@ const approvalStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'] as const
  * the backend grants approvers a scoped read, this stays a bounded, tenant-filtered,
  * server-only read (never a client-callable action); the client screen renders it.
  */
-async function getApprovalInbox(tenantId: string, pendingPage: number, historyPage: number, status?: string) {
+async function getApprovalInbox(tenantId: string, pendingPage: number, historyPage: number, status?: string, range: { gte?: Date; lt?: Date } = {}) {
   const order = [{ createdAt: 'desc' }, { id: 'desc' }]
-  const historyWhere = { tenantId, ...(status ? { status } : {}) }
+  const historyWhere = { tenantId, ...(status ? { status } : {}), ...(range.gte || range.lt ? { createdAt: rangeWhere(range) } : {}) }
   const [pending, pendingTotal, history, historyTotal, approved, rejected, selfDecisions] = await Promise.all([
     prisma.approvalRequest.findMany({ where: { tenantId, status: 'PENDING' }, orderBy: order, take: PLATFORM_PAGE_SIZE, skip: (pendingPage - 1) * PLATFORM_PAGE_SIZE }),
     prisma.approvalRequest.count({ where: { tenantId, status: 'PENDING' } }),
@@ -43,7 +44,8 @@ export async function ApprovalsScreen({ searchParams }: { searchParams?: Platfor
   const operator = context && (context.capabilities.canApproveSensitiveActions || context.capabilities.canManageRoles) ? context : null
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Approvals" eyebrow="Independent control" title="Approval inbox"><TenantRequired /></OperatorShell>
-  const inbox = await getApprovalInbox(operator.tenantId, pendingPage, historyPage, status)
+  const range = dateRangeFrom(params)
+  const inbox = await getApprovalInbox(operator.tenantId, pendingPage, historyPage, status, range)
   // Result requests: the approver reads the event and each outcome in words; the exact record stays below it.
   const resultEventIds = [...new Set(inbox.pending.map((item: any) => item.requestPayload?.result?.eventId).filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))]
   const resultEvents = resultEventIds.length ? await prisma.event.findMany({ where: { tenantId: operator.tenantId, id: { in: resultEventIds } }, select: { id: true, name: true, from_Market_event: { select: { id: true, definitionKey: true, parameters: true, from_Selection_market: { select: { key: true, label: true } } } } } }) : []
@@ -73,7 +75,7 @@ export async function ApprovalsScreen({ searchParams }: { searchParams?: Platfor
       pending: inbox.pending.map((item: any) => ({ id: item.id, title: approvalTitle(item.action), action: String(item.action), status: item.status, expired: Boolean(item.expiresAt && new Date(item.expiresAt) <= now), requester: actorName(item.requesterId), requestedAt: dateTime(item.createdAt), expiresAt: item.expiresAt ? dateTime(item.expiresAt) : 'Not recorded', reason: item.reason || '—', payloadHash: item.payloadHash, body: item.requestPayload !== null && item.requestPayload !== undefined ? jsonText(item.requestPayload) : null, summary: summaryFor(item), self: item.requesterId === operator.userId })),
       pendingTotal: inbox.pendingTotal, pendingPage,
       history: inbox.history.map((item: any) => ({ id: item.id, reference: (summaryFor(item) ?? []).join(' · ') || item.reason || '', payloadHash: item.payloadHash, action: approvalTitle(item.action), createdAt: dateTime(item.createdAt), requester: actorName(item.requesterId), approver: item.approverId ? actorName(item.approverId) : '—', applied: item.consumedAt ? `Applied by ${actorName(item.consumedById)} · ${dateTime(item.consumedAt)}` : null, status: item.status, consumed: Boolean(item.consumedAt) || appliedResult(item), approvedButExpired: item.status === 'APPROVED' && !appliedResult(item) && Boolean(item.expiresAt && new Date(item.expiresAt) <= now) })),
-      historyTotal: inbox.historyTotal, historyPage, status, pageSize: PLATFORM_PAGE_SIZE,
+      historyTotal: inbox.historyTotal, historyPage, status, range: { from: range.from, to: range.to }, pageSize: PLATFORM_PAGE_SIZE,
       approved: inbox.approved, rejected: inbox.rejected, selfDecisions: inbox.selfDecisions, statuses: approvalStatuses, canDecide: operator.capabilities.canApproveSensitiveActions,
     }} />
   </OperatorShell>

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ListFilters } from "../../components/ListFilters";
+import { DateRangeFilter } from "../../components/DateRangeFilter";
 import { Mono, PillLink, Track } from "../../components/kit";
 import { MetricGrid, RecordList, StatusBadge, statusDotTone } from "../../components/WorkflowUI";
 import { hrefWith } from "../../lib/paging";
@@ -17,6 +18,7 @@ export type ReconciliationPageData = {
   items: ReconciliationItemRow[];
   itemPage: ListPage;
   search?: string;
+  range: { from?: string; to?: string };
   status?: string;
   accounts: SafeguardingAccountRow[];
   controls: SafeguardingControlRow[];
@@ -37,10 +39,10 @@ const itemDot = (status: string | null) => (status === "OPEN" ? "UNMATCHED" : st
 
 /** Exception worklist (URL search/status/page), safeguarding register and controls, adjustment requests. */
 export function ReconciliationPageClient({ data, forms, trailing }: { data: ReconciliationPageData; forms: ReactNode; trailing: ReactNode }) {
-  const state = { q: data.search, status: data.status, page: data.itemPage.page, cpage: data.controlPage.page, apage: data.adjustmentPage.page };
+  const state = { q: data.search, status: data.status, from: data.range.from, to: data.range.to, page: data.itemPage.page, cpage: data.controlPage.page, apage: data.adjustmentPage.page };
   const hrefFor = (key: "page" | "cpage" | "apage") => (next: number) => { const pages = { ...state, [key]: next }; return hrefWith(basePath, { ...pages, cpage: pages.cpage === 1 ? undefined : pages.cpage, apage: pages.apage === 1 ? undefined : pages.apage }); };
-  const statusHref = (status?: string) => hrefWith(basePath, { q: data.search, status, cpage: data.controlPage.page === 1 ? undefined : data.controlPage.page, apage: data.adjustmentPage.page === 1 ? undefined : data.adjustmentPage.page });
-  const filtered = Boolean(data.search || data.status);
+  const statusHref = (status?: string) => hrefWith(basePath, { q: data.search, status, from: data.range.from, to: data.range.to, cpage: data.controlPage.page === 1 ? undefined : data.controlPage.page, apage: data.adjustmentPage.page === 1 ? undefined : data.adjustmentPage.page });
+  const filtered = Boolean(data.search || data.status || data.range.from || data.range.to);
   return <>
     <MetricGrid items={[
       { label: "Open items", value: data.metrics.openItems, detail: data.metrics.openDifferences, tone: data.metrics.openItems ? "alert" : "ok" },
@@ -51,6 +53,7 @@ export function ReconciliationPageClient({ data, forms, trailing }: { data: Reco
 
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
       <div className="min-w-0 flex-1"><ListFilters searchLabel="Search exceptions" searchPlaceholder="Internal or provider reference, or item ID" /></div>
+      <DateRangeFilter />
       <Track label="Item state">
         <PillLink size="sm" variant="flat" href={statusHref()} current={!data.status}>All</PillLink>
         {statusValues.map((value) => <PillLink key={value} size="sm" variant="flat" href={statusHref(value)} current={data.status === value}>{value === "OPEN" ? "unmatched" : value.toLowerCase()}</PillLink>)}

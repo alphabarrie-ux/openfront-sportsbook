@@ -8,6 +8,7 @@ import { playerLabels, playerLabelText } from "../lib/players";
 import { pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from "../lib/paging";
 import { getFinanceOverview } from "./actions";
 import { journalSideTotals, playerAvailableTotals, runDifferenceTotals } from "../lib/aggregates";
+import { dateRangeFrom, rangeWhereGql } from "../lib/dateRange";
 import { FinancePageClient } from "./screens/FinancePageClient";
 
 const reconMutation = `mutation Reconcile($type:String!,$windowFrom:String!,$windowTo:String!){runReconciliation(type:$type,windowFrom:$windowFrom,windowTo:$windowTo)}`;
@@ -24,7 +25,8 @@ export async function FinanceScreen({ searchParams }: { searchParams?: PlatformS
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Finance" title="Finance"><TenantRequired /></OperatorShell>;
   const journals = paging("jpage"), payments = paging("ppage"), runs = paging("rpage");
-  const result = await getFinanceOverview({ journals, payments, runs });
+  const range = dateRangeFrom(params);
+  const result = await getFinanceOverview({ journals, payments, runs, range: rangeWhereGql(range) });
   const shell = (children: ReactNode, state?: { tone: "ok" | "wait" | "alert"; meta: string }) => <OperatorShell active="Finance" title="Finance" tenantName={operator.tenantName} tone={state?.tone ?? "alert"} meta={state?.meta}>{children}</OperatorShell>;
   if (!result.success) return shell(<ReadFailed subject="finance records" />);
   const data = result.data;
@@ -45,6 +47,7 @@ export async function FinanceScreen({ searchParams }: { searchParams?: PlatformS
   const unbalanced = journalRows.filter((row) => !row.balanced).length;
   const financeState = { tone: data.openReconItems || unbalanced ? "alert" as const : "ok" as const, meta: `${data.openReconItems} recon exceptions · ${unbalanced} unbalanced on page · ${data.paymentTotal} payments` };
   return shell(<FinancePageClient forms={forms} data={{
+    range: { from: range.from, to: range.to },
     metrics: {
       journalTotal: data.journalTotal,
       balanced: `${journalRows.filter((row) => row.balanced).length}/${journalRows.length}`,

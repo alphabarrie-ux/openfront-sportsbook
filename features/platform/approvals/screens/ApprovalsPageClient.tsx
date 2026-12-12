@@ -1,6 +1,7 @@
 'use client';
 
 import { ListFilters } from "../../components/ListFilters";
+import { DateRangeFilter } from "../../components/DateRangeFilter";
 import { MutationForm } from "../../components/MutationForm";
 import { Mono, PillLink, StatusDot, Track } from "../../components/kit";
 import { DetailGrid, EmptyState, MetricGrid, RecordList, StatusBadge, WorkflowNote } from "../../components/WorkflowUI";
@@ -46,6 +47,7 @@ export type ApprovalsPageData = {
   historyTotal: number;
   historyPage: number;
   status?: string;
+  range: { from?: string; to?: string };
   pageSize: number;
   approved: number;
   rejected: number;
@@ -85,7 +87,7 @@ function PendingApproval({ item, canDecide }: { item: PendingApprovalItem; canDe
 
 export function ApprovalsPageClient({ data }: { data: ApprovalsPageData }) {
   const pendingPages = Math.max(1, Math.ceil(data.pendingTotal / data.pageSize));
-  const params = { status: data.status, page: data.historyPage, ppage: data.pendingPage };
+  const params = { status: data.status, from: data.range.from, to: data.range.to, page: data.historyPage, ppage: data.pendingPage };
   return <>
     <section className="space-y-3" aria-labelledby="pending-approvals">
       <h2 id="pending-approvals" className="text-sm font-semibold"><StatusDot tone={data.pendingTotal > 0 ? 'wait' : 'ok'} />Awaiting decision<span className="ml-2 tabular-nums text-xs font-normal  text-muted-foreground">{data.pendingTotal}</span></h2>
@@ -100,7 +102,7 @@ export function ApprovalsPageClient({ data }: { data: ApprovalsPageData }) {
     ]} />
     <RecordList
       title="History"
-      action={<ListFilters filters={[{ key: "status", label: "State", options: data.statuses.map((value) => ({ label: value.toLowerCase(), value })) }]} />}
+      action={<div className="flex flex-wrap items-end gap-3"><DateRangeFilter /><ListFilters filters={[{ key: "status", label: "State", options: data.statuses.map((value) => ({ label: value.toLowerCase(), value })) }]} /></div>}
       columns={['Request', 'Requested', 'Actors', 'State']}
       rows={data.history.map((item) => ({ id: item.id, status: item.status ?? undefined, cells: [
         <span key="request" className="inline-block min-w-0 align-top"><span className="block font-semibold">{item.action}</span><span title={item.payloadHash} className="block tabular-nums text-xs font-normal text-muted-foreground">{item.reference}</span></span>,
@@ -108,9 +110,9 @@ export function ApprovalsPageClient({ data }: { data: ApprovalsPageData }) {
         <div key="actors"><p>Requester {item.requester}</p><p className="text-xs text-muted-foreground">Approver {item.approver}</p>{item.applied ? <p className="text-xs text-muted-foreground">{item.applied}</p> : null}</div>,
         <span key="state" className="flex flex-wrap gap-2"><StatusBadge value={item.status} />{item.consumed ? <StatusBadge value="APPLIED" /> : item.approvedButExpired ? <StatusBadge value="EXPIRED" /> : null}</span>,
       ] }))}
-      filtered={Boolean(data.status)}
-      emptyTitle={data.status ? "No requests in this state" : "No approval requests"}
-      emptyAction={data.status ? <Track><PillLink size="sm" href={hrefWith(basePath, { ppage: data.pendingPage })}>Show all</PillLink></Track> : undefined}
+      filtered={Boolean(data.status || data.range.from || data.range.to)}
+      emptyTitle={data.status || data.range.from || data.range.to ? "No requests match these filters" : "No approval requests"}
+      emptyAction={data.status || data.range.from || data.range.to ? <Track><PillLink size="sm" href={hrefWith(basePath, { ppage: data.pendingPage })}>Show all</PillLink></Track> : undefined}
       pagination={{ page: data.historyPage, pageSize: data.pageSize, total: data.historyTotal, hrefForPage: (next) => hrefWith(basePath, { ...params, page: next }) }}
     />
   </>;
