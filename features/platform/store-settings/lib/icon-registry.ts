@@ -1,5 +1,9 @@
-// Logo data from Untitled UI (Light and Dark mode versions)
+// A running N pointing to a four-point north star. No backing plate.
+const northline = '<svg fill="none" height="100%" viewBox="0 0 52 42" width="100%" xmlns="http://www.w3.org/2000/svg"><path fill="#dafa50" d="M1 38 12 6h10l8 17 6-14 3 7 6 2-8 20H27l-8-17-6 17H1Z"/><path fill="#ff7545" d="M44 0l1 6 7 2-8 3-4 6-1-6-6-2 7-3Z"/></svg>';
+
+// Our own mark followed by the Untitled UI light and dark presets.
 export const LOGO_ICONS = [
+  { id: 'northline', name: 'Northline', lightSvg: northline, darkSvg: northline },
   {
     id: '3portals',
     name: '3Portals',

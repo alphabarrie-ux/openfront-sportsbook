@@ -80,7 +80,7 @@ export function DisputesScreen() {
   return <CustomerShell current="disputes" authenticated={Boolean(session.data?.authenticated)} accountReference={session.data?.accountReference} closed={isClosedError(session.error)}>
     <AccountPageHeader title="Support" meta="Account, payments, safer play, privacy and bet disputes" />
     {session.data && !session.data.authenticated ? <AuthenticationRequired /> : <>
-    {isClosedError(cases.error) ? <ClosedPanel /> : <form onSubmit={submit} className="mt-8 border-t-2 border-sb-ink pt-5">
+    <div className="work-pair">{isClosedError(cases.error) ? <ClosedPanel /> : <form onSubmit={submit} className="module">
       <h2 className="font-sb-display text-xl font-semibold ">{wagerCase ? 'Dispute a bet' : 'New request'}</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className={labelClass}>About<select value={form.category} onChange={e => setForm(v => ({ ...v, category: e.target.value, wagerId: '', paymentIntentId: '' }))} className={fieldClass}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
@@ -111,7 +111,7 @@ export function DisputesScreen() {
           {item.status !== 'CLOSED' && <div className="mt-3 grid gap-2"><label className="sr-only" htmlFor={`reply-${item.id}`}>Reply</label><textarea id={`reply-${item.id}`} rows={2} maxLength={4000} placeholder="Reply" value={replies[item.id] ?? ''} onChange={e => setReplies(current => ({ ...current, [item.id]: e.target.value }))} className={`${fieldClass} py-2.5`} /><div><Track><Pill size="sm" onClick={() => reply(item.id)} disabled={Boolean(pending) || (replies[item.id] ?? '').trim().length < 2}>{pending === item.id ? 'Sending…' : 'Send reply'}</Pill></Track></div></div>}
         </Card>)}</div>)}
       {cases.data && (casesCursors.length > 0 || cases.data.nextCursor) && <nav aria-label="Case pages" className="mt-4"><Track><Pill size="sm" disabled={casesCursors.length === 0} onClick={() => setCasesCursors(current => current.slice(0, -1))}>Newer</Pill><Pill size="sm" disabled={!cases.data.nextCursor} onClick={() => { const next = cases.data?.nextCursor; if (next) setCasesCursors(current => [...current, next]) }}>Older</Pill></Track></nav>}
-    </Section>
+    </Section></div>
     </>}
   </CustomerShell>
 }

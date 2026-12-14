@@ -60,12 +60,12 @@ export function LimitsScreen() {
   return <CustomerShell current="limits" authenticated={Boolean(session.data?.authenticated)} accountReference={session.data?.accountReference} closed={isClosedError(session.error)}>
     <AccountPageHeader title="Limits" meta={limits.data ? `Increases wait ${limits.data.coolingOffHours} h · decreases apply now` : undefined} />
     {(session.loading || limits.loading) && <LoadingPanel label="Loading limits" />}
-    {signedOut && <AuthenticationRequired />}
+    {signedOut && <AuthenticationRequired message="Set limits on your play."/>}
     {limits.error && <ErrorPanel error={limits.error} retry={limits.reload} />}
     {limits.data && <>
-      <section aria-labelledby="set-limit-heading" className="mt-8 border-t-2 border-sb-ink pt-5">
+      <div className="work-pair"><section aria-labelledby="set-limit-heading" className="module">
         <h2 id="set-limit-heading" className="font-sb-display text-xl font-semibold ">{unresolved ? <Dot tone="wait" /> : null}Set a limit</h2>
-        <div className="mt-4 space-y-4">
+        <div className="limit-settings">
           <div><p className="mb-1.5 text-xs font-semibold  text-sb-mute">Type</p><div className="sb-scroll -mx-1 px-1"><Track label="Limit type">{types.map(([value, text]) => <Pill key={value} variant="flat" size="sm" aria-pressed={type === value} disabled={unresolved || saving} onClick={() => setType(value)}>{text}</Pill>)}</Track></div></div>
           <div><p className="mb-1.5 text-xs font-semibold  text-sb-mute">Rolling period</p><Track label="Period">{periods.map(([value, text]) => <Pill key={value} variant="flat" size="sm" aria-pressed={period === value} disabled={unresolved || saving} onClick={() => setPeriod(value)}>{text}</Pill>)}</Track></div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -84,7 +84,7 @@ export function LimitsScreen() {
             <p className="shrink-0 tabular-nums text-lg font-semibold ">{limit.type==='SESSION'?`${limit.amountMinor} min`:formatMinor(limit.amountMinor, limit.currency)}</p>
           </div>)}
         </div>}
-      </Section>
+      </Section></div>
     </>}
   </CustomerShell>
 }

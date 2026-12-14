@@ -22,10 +22,11 @@ export function RulesScreen({ rules }: { rules: StorefrontRules }) {
   const money = (minor: string) => formatMinor(minor, rules.currency, rules.currencyExponent)
   const betTypes = list(rules.structures.map(item => structureNames[item] ?? item.toLowerCase().replaceAll('_', ' ')))
   return <CustomerShell authenticated={Boolean(session.data?.authenticated)} accountReference={session.data?.accountReference}>
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-10">
       <PageTitle title="House rules and terms" meta={`${rules.brandName}${rules.termsVersion ? ` · version ${rules.termsVersion}` : ''}`} />
       <p className="mt-5 max-w-prose text-sm leading-relaxed text-sb-mute">These are the terms you accept when you create an account, and the rules every bet is taken and settled under.</p>
 
+      <nav className="rule-links" aria-label="Rules sections">{[['account','Account'],['money','Money'],['bets','Betting'],['settlement','Settlement'],['safer-play','Safer play'],['privacy','Privacy'],['disputes','Disputes']].map(([id,title])=><a key={id} href={'#rules-'+id}>{title}</a>)}</nav>
       <Section title="Your account" id="rules-account">
         <Rules>
           <li>You must be {rules.minimumAge} or older to bet with {rules.brandName}.</li>

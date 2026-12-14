@@ -1,5 +1,6 @@
 'use client'
 
+import { Arena } from '../../components/Arena'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -33,7 +34,7 @@ export function AuthScreen() {
     try {
       const url = new URL(window.location.href)
       const code = url.searchParams.get('recovery')
-      if (!code) return
+      if (!code) {if(url.searchParams.get('mode')==='login')setMode('login');return}
       url.searchParams.delete('recovery')
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
       setMode('recover'); setRecoveryToken(code)
@@ -95,7 +96,7 @@ export function AuthScreen() {
 
   const title = mode==='register' ? 'Create account' : mode==='login' ? 'Sign in' : recoveryToken ? 'New password' : 'Recover access'
   return <CustomerShell closed={isClosedError(session.error)}>
-    <div className="mx-auto w-full max-w-md px-4 py-10 sm:py-16">
+    <div className="access"><aside><Arena sport="tennis"/><p>Betting requires age and location verification.</p></aside><div>
       <section className="overflow-hidden rounded-md bg-sb-card ring-1 ring-sb-line" aria-labelledby="auth-heading">
         <div className="border-b border-sb-line px-5 pb-5 pt-6 text-sb-ink sm:px-7">
           <h1 id="auth-heading" className="font-sb-display text-3xl font-semibold leading-none tracking-tight">{title}</h1>
@@ -118,6 +119,6 @@ export function AuthScreen() {
         </div>
       </section>
       <p className="mt-3 text-center text-xs text-sb-mute"><Link href="/account/responsible-play" className="inline-flex min-h-11 items-center font-semibold text-sb-ink underline-offset-4 hover:underline">Safer play</Link></p>
-    </div>
+    </div></div>
   </CustomerShell>
 }
