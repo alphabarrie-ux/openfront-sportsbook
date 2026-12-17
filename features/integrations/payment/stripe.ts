@@ -1,3 +1,4 @@
+import { assertTestStripeKey } from "./real-money-guard";
 import Stripe from "stripe";
 
 // Stripe adapter (shared six-function shape, after Openfront E-commerce features/integrations/payment/stripe.ts).
@@ -22,6 +23,7 @@ export const STRIPE_PAYMENT_METHOD_DESCRIPTOR = "stripe.payment_method";
 const client = () => {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("Stripe secret key is not configured");
+  assertTestStripeKey(key);
   return new Stripe(key, { apiVersion: "2025-08-27.basil", maxNetworkRetries: 2, timeout: 30_000 });
 };
 

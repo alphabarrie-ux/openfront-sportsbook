@@ -20,7 +20,8 @@ type Input = {
   headers?: Record<string, string>;
 };
 
-const isProduction = () => process.env.AUTHORIZENET_ENV === "production";
+// LionBet pre-licensing lock: always the Authorize.net sandbox.
+const isProduction = (): boolean => false;
 const endpoint = () =>
   isProduction() ? "https://api.authorize.net/xml/v1/request.api" : "https://apitest.authorize.net/xml/v1/request.api";
 
