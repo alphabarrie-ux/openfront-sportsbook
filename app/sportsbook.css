@@ -1220,3 +1220,13 @@ body {
     @apply bg-background text-foreground;
   }
 }
+
+/* LionBet theme: navy, gold, white, charcoal */
+:root {
+  --background: #f7f7f5; --foreground: #15181e; --card: #ffffff; --card-foreground: #15181e;
+  --primary: #0b1f3a; --primary-foreground: #ffffff; --accent: #f3e9cc; --accent-foreground: #0b1f3a; --ring: #b8962e;
+}
+.dark {
+  --background: #101318; --foreground: #f5f5f2; --card: #181c23; --card-foreground: #f5f5f2;
+  --primary: #d4af37; --primary-foreground: #0b1f3a; --accent: #1b2d4a; --accent-foreground: #f5f5f2; --ring: #d4af37;
+}

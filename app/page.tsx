@@ -1,3 +1,4 @@
+import { LionBetHero } from '@/features/storefront/sportsbook/screens/LionBetHero'
 import { SportsbookHome } from '@/features/storefront/sportsbook/screens/SportsbookHome'
 import { StorefrontLayout } from '@/features/storefront/customer/components/StorefrontLayout'
 import { loadBoardCatalog } from '@/features/storefront/lib/data/catalog-route'
@@ -10,5 +11,5 @@ export async function generateMetadata() {
 }
 
 export default async function Home() {
-  return <StorefrontLayout><SportsbookHome initialCatalog={await loadBoardCatalog()} /></StorefrontLayout>
+  return <StorefrontLayout><LionBetHero /><SportsbookHome initialCatalog={await loadBoardCatalog()} /></StorefrontLayout>
 }
