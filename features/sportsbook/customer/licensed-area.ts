@@ -1,6 +1,8 @@
 // Where the operator may take bets: the permitted regions on its active, unexpired licences
 // (OperatorLicence.permittedRegions, e.g. "US-NJ" for one state or "GB" for a whole country).
 // Customer location declarations and every committing wager are checked against this list.
+import { isNorthernIrelandPostcode, postcodeOptional } from './lionbet-regions'
+
 type Db = any
 
 /** US ZIP code first-three-digit ranges by state (USPS sectional centres). */
@@ -43,7 +45,10 @@ export type LocationRefusal = 'GEO_BLOCKED' | 'REGION_REQUIRED' | 'POSTAL_REGION
  */
 export function checkLocation(regions: string[], input: { countryCode: string; region?: string | null; postalCode: string }): LocationRefusal | null {
   const country = input.countryCode.trim().toUpperCase(), region = String(input.region ?? '').trim().toUpperCase()
-  if (!/^[A-Z]{2}$/.test(country) || input.postalCode.trim().length < 3 || input.postalCode.trim().length > 16) return 'INVALID_LOCATION'
+  const postal = input.postalCode.trim()
+  // LionBet: countries without postcodes (Sierra Leone) may leave it blank; elsewhere it is required.
+  const postalOk = postal.length >= 3 && postal.length <= 16 || (postal.length === 0 && postcodeOptional(country))
+  if (!/^[A-Z]{2}$/.test(country) || !postalOk) return 'INVALID_LOCATION'
   if (region && !/^[A-Z0-9]{1,3}$/.test(region)) return 'INVALID_LOCATION'
   if (country === 'US' && region) {
     const zipState = usStateForZip(input.postalCode)
@@ -52,6 +57,9 @@ export function checkLocation(regions: string[], input: { countryCode: string; r
   }
   // State-level entries are more specific than a bare country entry for the same country: licences in the US are
   // state by state, so "US" listed beside "US-NJ" does not open the whole country.
+  // LionBet: UK customers are placed by postcode. Northern Ireland (BT...) needs GB-NIR on a licence; the rest of the
+  // UK needs GB (a Great Britain licence). The two are independent, so listing both never asks for a "state".
+  if (country === 'GB') return (isNorthernIrelandPostcode(postal) ? regions.includes('GB-NIR') : regions.includes('GB')) ? null : 'GEO_BLOCKED'
   const countryRegions = regions.filter(code => code.startsWith(`${country}-`))
   if (!countryRegions.length) return regions.includes(country) ? null : 'GEO_BLOCKED'
   if (!region) return 'REGION_REQUIRED'

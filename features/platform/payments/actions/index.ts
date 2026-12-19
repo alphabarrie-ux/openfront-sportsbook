@@ -1,5 +1,6 @@
 'use server'
 
+import { parseLicenceRegions } from '@/features/sportsbook/customer/lionbet-regions'
 import { getOperatorContext, platformPrisma as prisma } from '../../lib/operator'
 import { appendAudit } from '@/features/keystone/mutations/sportsbook'
 import { applyPaymentOutcome, reconcileUnknownPayment } from '@/features/sportsbook/customer/funding'
@@ -7,7 +8,8 @@ import { applyPaymentOutcome, reconcileUnknownPayment } from '@/features/sportsb
 export async function saveOperatorLicence(input: { id?: string; licenceNumber: string; regulator: string; expiresAt: string; permittedRegions: string; status: string }) {
   const operator = await getOperatorContext('canManageCompliance')
   if (!operator) throw new Error('FORBIDDEN')
-  const regions = input.permittedRegions.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean)
+  // LionBet: only regions in LIONBET_LICENCE_REGIONS (GB, SL); a typo such as "UK" is refused, not saved.
+  const regions = parseLicenceRegions(input.permittedRegions)
   if (!input.licenceNumber.trim() || !input.regulator.trim() || !Number.isFinite(Date.parse(input.expiresAt)) || !regions.length || !['ACTIVE','SUSPENDED','EXPIRED'].includes(input.status)) throw new Error('INVALID_LICENCE')
   const data = { tenantId: operator.tenantId, licenceNumber: input.licenceNumber.trim(), regulator: input.regulator.trim(), expiresAt: new Date(input.expiresAt), permittedRegions: regions, status: input.status }
   return input.id ? prisma.operatorLicence.updateMany({ where: { id: input.id, tenantId: operator.tenantId }, data }) : prisma.operatorLicence.create({ data })
