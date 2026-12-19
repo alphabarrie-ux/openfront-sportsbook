@@ -10,6 +10,8 @@ export type OperatorCapabilities = {
   canTrade: boolean;
   canManageRisk: boolean;
   canManageCompliance: boolean;
+  canManageAml: boolean;
+  canManageMarketing: boolean;
   canManageFinance: boolean;
   canManageIntegrations: boolean;
   canApproveSensitiveActions: boolean;
@@ -31,6 +33,8 @@ const capabilityKeys: (keyof OperatorCapabilities)[] = [
   "canTrade",
   "canManageRisk",
   "canManageCompliance",
+  "canManageAml",
+  "canManageMarketing",
   "canManageFinance",
   "canManageIntegrations",
   "canApproveSensitiveActions",
@@ -76,6 +80,8 @@ export async function getOperatorSession() {
             canTrade
             canManageRisk
             canManageCompliance
+            canManageAml
+            canManageMarketing
             canManageFinance
             canManageIntegrations
             canReadAudit

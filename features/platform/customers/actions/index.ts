@@ -11,7 +11,7 @@ export type CustomerListRecord = {
   riskBand: string | null;
   createdAt: string | null;
   verificationCases: number;
-  amlCases: number;
+  amlCases: number | null;
   activeRestrictions: number;
 };
 
@@ -30,7 +30,7 @@ export type CustomerKycFilter = (typeof kycStatuses)[number];
  * Customer review queue through GraphQL: Player, VerificationCase, AMLCase and
  * AccountRestriction are compliance lists, tenant-filtered by Keystone access.
  */
-export async function getCustomers({ page, pageSize, search, kycStatus, referenceIds }: { page: number; pageSize: number; search?: string; kycStatus?: CustomerKycFilter; referenceIds?: string[] }): Promise<KeystoneResponse<CustomerListResult>> {
+export async function getCustomers({ page, pageSize, search, kycStatus, referenceIds, canManageAml = false }: { page: number; pageSize: number; search?: string; kycStatus?: CustomerKycFilter; referenceIds?: string[]; canManageAml?: boolean }): Promise<KeystoneResponse<CustomerListResult>> {
   const where = {
     AND: [
       search ? { OR: [{ subject: { contains: search, mode: "insensitive" } }, { id: { equals: search } }, ...(referenceIds?.length ? [{ id: { in: referenceIds } }] : [])] } : {},
@@ -42,7 +42,7 @@ export async function getCustomers({ page, pageSize, search, kycStatus, referenc
       players(where: $where, orderBy: [{ createdAt: desc }, { id: desc }], take: $take, skip: $skip) { id subject status kycStatus riskBand createdAt }
       playersCount(where: $where)
       pendingKyc: verificationCasesCount(where: { status: { equals: PENDING } })
-      openAml: aMLCasesCount(where: { status: { in: [OPEN, REVIEW] } })
+      ${canManageAml ? 'openAml: aMLCasesCount(where: { status: { in: [OPEN, REVIEW] } })' : ''}
       restricted: accountRestrictionsCount(where: { status: { equals: ACTIVE } })
     }
   `, { where, take: pageSize, skip: (page - 1) * pageSize });
@@ -50,7 +50,8 @@ export async function getCustomers({ page, pageSize, search, kycStatus, referenc
   const ids = list.data.players.map((player) => player.id);
   const counts = await readPerIdCounts("CustomerQueueCounts", ids, [
     ["k", (id) => `verificationCasesCount(where: { player: { id: { equals: ${id} } } })`],
-    ["a", (id) => `aMLCasesCount(where: { player: { id: { equals: ${id} } } })`],
+    // LionBet: AML counts only for AML staff; the AMLCase list refuses everyone else.
+    ...(canManageAml ? [["a", (id: string) => `aMLCasesCount(where: { player: { id: { equals: ${id} } } })`] as [string, (variable: string) => string]] : []),
     ["r", (id) => `accountRestrictionsCount(where: { player: { id: { equals: ${id} } }, status: { equals: ACTIVE } })`],
   ]);
   if (!counts.success) return counts;
@@ -61,12 +62,12 @@ export async function getCustomers({ page, pageSize, search, kycStatus, referenc
       players: list.data.players.map((player, index) => ({
         ...player,
         verificationCases: perIdValue<number>(countData, "k", index) ?? 0,
-        amlCases: perIdValue<number>(countData, "a", index) ?? 0,
+        amlCases: canManageAml ? perIdValue<number>(countData, "a", index) ?? 0 : null,
         activeRestrictions: perIdValue<number>(countData, "r", index) ?? 0,
       })),
       total: list.data.playersCount,
       pendingKyc: list.data.pendingKyc,
-      openAml: list.data.openAml,
+      openAml: canManageAml ? list.data.openAml : 0,
       restricted: list.data.restricted,
     },
   };

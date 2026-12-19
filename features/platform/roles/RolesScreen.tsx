@@ -5,6 +5,7 @@ import { MetricGrid, RecordList, StatusBadge, WorkflowNote } from "../components
 import { dateTime } from "../lib/format";
 import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
 import { capabilitySummary, definableRoleCapabilities } from "./capabilities";
+import { LIONBET_ROLE_PRESETS } from "./presets";
 import { hrefWith, pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from "../lib/paging";
 
 const bootstrapMutation = `mutation BootstrapApprover($name:String!,$email:String!,$password:String!){bootstrapIndependentApprover(name:$name,email:$email,password:$password)}`;
@@ -75,6 +76,17 @@ export async function RolesScreen({ searchParams }: { searchParams?: PlatformSea
         {assigned.length > 0 ? <MutationForm title="Revoke role" requireReview mutation={requestRevocation} fields={[{ name: "userId", label: "Operator", type: "select", options: assigned.map((user: any) => ({ label: `${user.name} · ${user.role?.name || "role"}`, value: user.id })) }, { name: "reason", label: "Business reason", type: "textarea", placeholder: "Why access is being removed" }]} submitLabel="Request revocation" successMessage="Revocation approval requested." disabledReason={canRoles ? undefined : "Your role cannot manage roles."} /> : <WorkflowNote title="No assigned roles" />}
       </div>
     </section>
+
+    {/* LionBet: one preset per PML function. Each is an ordinary role request, so it still needs a second person's approval. */}
+    <details className="space-y-3 rounded-lg border p-4">
+      <summary className="cursor-pointer text-sm font-semibold">LionBet preset roles<span className="ml-2 tabular-nums text-muted-foreground">{LIONBET_ROLE_PRESETS.filter((preset) => !roles.some((role: any) => role.name === preset.name)).length} to set up</span></summary>
+      <p className="text-xs text-muted-foreground">One role for each personal management licence function. Permissions are pre-ticked; adjust them if needed before requesting.</p>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {LIONBET_ROLE_PRESETS.filter((preset) => !roles.some((role: any) => role.name === preset.name)).map((preset) => (
+          <MutationForm key={preset.name} compact title={preset.name} description={preset.pmlFunction} mutation={requestDefinition} fields={[{ name: "name", label: "Role name", defaultValue: preset.name }, { name: "capabilities", label: "Permissions", type: "checkboxes", options: definableRoleCapabilities.map((capability) => ({ label: capability.label, value: capability.key })), defaultValue: JSON.stringify(preset.capabilities) }, { name: "reason", label: "Business reason", type: "textarea", defaultValue: preset.reason }]} submitLabel="Request this role" successMessage="Role definition approval requested." disabledReason={canRoles ? undefined : "Your role cannot manage roles."} />
+        ))}
+      </div>
+    </details>
     <RecordList title="Operators" columns={["Operator", "Role", "Capabilities", "Tenant"]} rows={users.map((user: any) => ({ id: user.id, status: user.roleId ? "ACTIVE" : "INACTIVE", cells: [<span key="operator">{user.name}<span className="block break-all text-xs font-normal text-muted-foreground">{user.email}</span></span>, user.role?.name || "No role", capabilitySummary(user.role), <span key="tenant">{user.tenantId ? operator.tenantName : "Unassigned"}</span>] }))} emptyTitle="No tenant operators" />
     <RecordList title="Roles" columns={["Role", "Permissions", "Dual approval", "Audit"]} rows={roles.map((role: any) => ({ id: role.id, cells: [role.name, capabilitySummary(role), <StatusBadge key="approve" value={role.canApproveSensitiveActions ? "ENABLED" : "DISABLED"} />, <StatusBadge key="audit" value={role.canReadAudit ? "ENABLED" : "DISABLED"} />] }))} emptyTitle="No tenant roles" />
     <RecordList title="Request history" columns={["Action", "Requester", "Decision actor", "State"]} rows={approvalHistory.map((approval: any) => ({ id: approval.id, status: approval.status, cells: [<span key="action">{approvalLabel(approval.action)}<span className="block tabular-nums text-xs font-normal text-muted-foreground">{dateTime(approval.createdAt)}</span></span>, userName(approval.requesterId), approval.approverId ? userName(approval.approverId) : "Not decided", <StatusBadge key="state" value={approval.status} />] }))} emptyTitle="No approval requests" pagination={{ page: approvalPage, pageSize: PLATFORM_PAGE_SIZE, total: approvalTotal, hrefForPage: (next) => hrefWith("/dashboard/platform/roles", { apage: next, gpage: grantPage }) }} />

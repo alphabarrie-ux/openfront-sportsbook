@@ -31,6 +31,9 @@ export const Role = list({
     canTrade: checkbox({ defaultValue: false }),
     canManageRisk: checkbox({ defaultValue: false }),
     canManageCompliance: checkbox({ defaultValue: false }),
+    // LionBet: AML (MLRO and deputies) and marketing are separate PML functions.
+    canManageAml: checkbox({ defaultValue: false }),
+    canManageMarketing: checkbox({ defaultValue: false }),
     canManageFinance: checkbox({ defaultValue: false }),
     canManageIntegrations: checkbox({ defaultValue: false }),
     canApproveSensitiveActions: checkbox({ defaultValue: false }),

@@ -41,7 +41,7 @@ export async function PromotionsScreen({ searchParams }: { searchParams?: Platfo
   const params = (await searchParams) ?? {},
     campaignParam = typeof params.campaign === 'string' ? params.campaign : undefined,
     budgetPage = pageFrom({ page: params.bpage })
-  const operator = await getOperatorContext('canManageSportsbook')
+  const operator = await getOperatorContext('canManageMarketing')
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Promotions" title="Promotions"><TenantRequired /></OperatorShell>
   const tenantId = operator.tenantId,

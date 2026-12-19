@@ -96,6 +96,8 @@ const { withAuth } = createAuth({
       canTrade
       canManageRisk
       canManageCompliance
+      canManageAml
+      canManageMarketing
       canManageFinance
       canManageIntegrations
       canApproveSensitiveActions

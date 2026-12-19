@@ -15,7 +15,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
   const operator = await getOperatorContext("canManageCompliance");
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Customers" detail title="Customer"><TenantRequired /></OperatorShell>;
-  const player = await prisma.player.findFirst({ where: { id: playerId, tenantId: operator.tenantId }, include: { brand: true, from_CustomerCredential_player: { select: { emailMasked: true }, orderBy: { createdAt: "asc" }, take: 1 }, from_VerificationCase_player: { orderBy: { createdAt: "desc" }, take: 100 }, from_AMLCase_player: { orderBy: { createdAt: "desc" }, take: 50 }, from_GeoSession_player: { orderBy: { createdAt: "desc" }, take: 20, include: { from_GeoCheck_geoSession: { orderBy: { checkedAt: "desc" }, take: 1 } } }, from_AccountRestriction_player: { orderBy: { createdAt: "desc" }, take: 50 }, _count: { select: { from_Wager_player: true, from_PaymentIntent_player: true } } } });
+  const player = await prisma.player.findFirst({ where: { id: playerId, tenantId: operator.tenantId }, include: { brand: true, from_CustomerCredential_player: { select: { emailMasked: true }, orderBy: { createdAt: "asc" }, take: 1 }, from_VerificationCase_player: { orderBy: { createdAt: "desc" }, take: 100 }, from_AMLCase_player: { where: operator.capabilities.canManageAml ? {} : { id: { in: [] } }, orderBy: { createdAt: "desc" }, take: 50 }, from_GeoSession_player: { orderBy: { createdAt: "desc" }, take: 20, include: { from_GeoCheck_geoSession: { orderBy: { checkedAt: "desc" }, take: 1 } } }, from_AccountRestriction_player: { orderBy: { createdAt: "desc" }, take: 50 }, _count: { select: { from_Wager_player: true, from_PaymentIntent_player: true } } } });
   if (!player) notFound();
   // Ledger accounts and balances are finance records (LedgerAccount is canManageFinance); compliance-only operators see counts, not balances.
   const canFinance = operator.capabilities.canManageFinance;
@@ -54,7 +54,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
   const pendingCases = player.from_VerificationCase_player.filter((item: any) => item.status === "PENDING");
   const openAml = player.from_AMLCase_player.filter((item: any) => item.status !== "CLOSED");
   const tone = activeRestrictions.length ? "alert" : statusDotTone(player.status);
-  const meta = `KYC ${String(player.kycStatus ?? "unknown").toLowerCase()} · ${activeRestrictions.length} restrictions · ${pendingCases.length} pending verification · ${openAml.length} AML open${closureOpen ? ` · closure ${String(closure.status).replaceAll("_", " ").toLowerCase()}` : ""}`;
+  const meta = `KYC ${String(player.kycStatus ?? "unknown").toLowerCase()} · ${activeRestrictions.length} restrictions · ${pendingCases.length} pending verification · ${operator.capabilities.canManageAml ? `${openAml.length} AML open` : "AML: MLRO only"}${closureOpen ? ` · closure ${String(closure.status).replaceAll("_", " ").toLowerCase()}` : ""}`;
 
   return <OperatorShell active="Customers" detail title={`Customer ${playerDisplay(player, player.id).account}`} tenantName={operator.tenantName} tone={tone} meta={meta}>
     <DetailGrid items={[
@@ -116,6 +116,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
           : "No checks"] }))}
         emptyTitle="No verification cases"
       />
+      {operator.capabilities.canManageAml && (
       <RecordList
         title="AML cases"
         tone={openAml.length ? "wait" : undefined}
@@ -123,6 +124,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
         rows={player.from_AMLCase_player.map((item: any) => ({ id: item.id, status: item.status, cells: [<Mono key="case" className="text-xs">{dateTime(item.createdAt)}</Mono>, <StatusBadge key="risk" value={item.riskBand} />, item.ownerId ? (staffNames.get(item.ownerId) || "Former staff member") : "Unassigned", <StatusBadge key="state" value={item.status} />] }))}
         emptyTitle="No AML cases"
       />
+      )}
     </div>
 
     {!canFinance
@@ -252,7 +254,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
 
     <div className="grid gap-4 xl:grid-cols-2">
       <MutationForm title="Open verification case" mutation={openVerification} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "type", label: "Case type", type: "select", options: ["KYC", "AGE", "ADDRESS"].map((value) => ({ label: value, value })) }, { name: "evidenceReference", label: "Restricted evidence reference", placeholder: "vault://case/reference" }]} submitLabel="Open verification" successMessage="Verification case opened." disabledReason={disabledReason} />
-      <MutationForm title="Update AML case" requireReview mutation={amlMutation} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "status", label: "Case state", type: "select", options: ["OPEN", "REVIEW", "CLOSED"].map((value) => ({ label: value, value })) }, { name: "riskBand", label: "Risk band", type: "select", defaultValue: player.riskBand, options: ["LOW", "MEDIUM", "HIGH"].map((value) => ({ label: value, value })) }, { name: "reason", label: "Restricted review note", type: "textarea" }]} submitLabel="Save AML review" successMessage="AML case updated." disabledReason={disabledReason} />
+      {operator.capabilities.canManageAml && <MutationForm title="Update AML case" requireReview mutation={amlMutation} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "status", label: "Case state", type: "select", options: ["OPEN", "REVIEW", "CLOSED"].map((value) => ({ label: value, value })) }, { name: "riskBand", label: "Risk band", type: "select", defaultValue: player.riskBand, options: ["LOW", "MEDIUM", "HIGH"].map((value) => ({ label: value, value })) }, { name: "reason", label: "Restricted review note", type: "textarea" }]} submitLabel="Save AML review" successMessage="AML case updated." disabledReason={disabledReason} />}
     </div>
   </OperatorShell>;
 }

@@ -19,6 +19,8 @@ export type Session = {
       canTrade: boolean
       canManageRisk: boolean
       canManageCompliance: boolean
+      canManageAml: boolean
+      canManageMarketing: boolean
       canManageFinance: boolean
       canManageIntegrations: boolean
       canApproveSensitiveActions: boolean
@@ -82,6 +84,8 @@ export const permissions = {
   canTrade: assuredPermission('canTrade'),
   canManageRisk: assuredPermission('canManageRisk'),
   canManageCompliance: assuredPermission('canManageCompliance'),
+  canManageAml: assuredPermission('canManageAml'),
+  canManageMarketing: assuredPermission('canManageMarketing'),
   canManageFinance: assuredPermission('canManageFinance'),
   canManageIntegrations: assuredPermission('canManageIntegrations'),
   canApproveSensitiveActions: assuredPermission('canApproveSensitiveActions'),

@@ -21,8 +21,8 @@ export async function CustomersScreen({ searchParams }: { searchParams?: Platfor
   if (!operator) return <OperatorShell active="Customers" title="Customers"><TenantRequired /></OperatorShell>;
   const tail = referenceTail(search, "ACC");
   const referenceIds = tail ? (await prisma.player.findMany({ where: { tenantId: operator.tenantId, id: { endsWith: tail } }, select: { id: true }, take: 10 })).map((player: { id: string }) => player.id) : undefined;
-  const result = await getCustomers({ page, pageSize: PLATFORM_PAGE_SIZE, search, kycStatus, referenceIds });
-  const meta = result.success ? `${result.data.total} ${search || kycStatus ? "matching" : "players"} · ${result.data.pendingKyc} KYC pending · ${result.data.openAml} AML open · ${result.data.restricted} restricted` : undefined;
+  const result = await getCustomers({ page, pageSize: PLATFORM_PAGE_SIZE, search, kycStatus, referenceIds, canManageAml: operator.capabilities.canManageAml });
+  const meta = result.success ? `${result.data.total} ${search || kycStatus ? "matching" : "players"} · ${result.data.pendingKyc} KYC pending · ${operator.capabilities.canManageAml ? `${result.data.openAml} AML open · ` : ""} ${result.data.restricted} restricted` : undefined;
   const tone = result.success ? (result.data.pendingKyc || result.data.openAml ? "wait" : "ok") : "alert";
   return <OperatorShell active="Customers" title="Customers" tenantName={operator.tenantName} tone={tone} meta={meta}>
     {result.success ? <CustomersPageClient data={{

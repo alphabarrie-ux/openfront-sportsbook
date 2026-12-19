@@ -14,12 +14,14 @@ export async function ComplianceScreen() {
   const operator = await getOperatorContext('canManageCompliance')
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Compliance" title="Compliance & integrity"><TenantRequired /></OperatorShell>
+  // LionBet: AML cases and screening hits are for the MLRO and deputies (canManageAml), not all of compliance.
+  const canAml = operator.capabilities.canManageAml
   const tenantId = operator.tenantId,
     [players, verification, aml, screening, geo, affordability, integrity, privacy, restrictions] = await Promise.all([
       prisma.player.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }),
       prisma.verificationCase.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }),
-      prisma.aMLCase.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }),
-      prisma.screeningHit.findMany({ where: { tenantId }, orderBy: { screenedAt: 'desc' }, take: 100 }),
+      canAml ? prisma.aMLCase.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }) : Promise.resolve([]),
+      canAml ? prisma.screeningHit.findMany({ where: { tenantId }, orderBy: { screenedAt: 'desc' }, take: 100 }) : Promise.resolve([]),
       prisma.geoCheck.findMany({ where: { tenantId }, orderBy: { checkedAt: 'desc' }, take: 100, include: { geoSession: true } }),
       prisma.affordabilityAssessment.findMany({ where: { tenantId }, orderBy: { assessedAt: 'desc' }, take: 100 }),
       prisma.integrityCase.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }),
@@ -43,11 +45,11 @@ export async function ComplianceScreen() {
     title="Compliance & integrity"
     tenantName={operator.tenantName}
     tone={decisions ? 'wait' : 'ok'}
-    meta={`${players.length} players · ${needKyc} need KYC · ${amlOpen} AML open · ${restrictions.length} restrictions · ${affordabilityReviews} affordability`}
+    meta={`${players.length} players · ${needKyc} need KYC · ${canAml ? `${amlOpen} AML open · ` : ''}${restrictions.length} restrictions · ${affordabilityReviews} affordability`}
   >
     <MetricGrid items={[
       { label: 'Verification', value: pendingVerification.length, detail: `${verification.length} cases`, tone: pendingVerification.length ? 'wait' : 'ok' },
-      { label: 'Screening hits', value: openScreening.length, detail: 'open', tone: openScreening.length ? 'alert' : 'ok' },
+      ...(canAml ? [{ label: 'Screening hits', value: openScreening.length, detail: 'open', tone: openScreening.length ? 'alert' as const : 'ok' as const }] : []),
       { label: 'Integrity', value: openIntegrity.length, detail: 'open', tone: openIntegrity.length ? 'alert' : 'ok' },
       { label: 'Privacy', value: openPrivacy.length, detail: 'open', tone: openPrivacy.length ? 'wait' : 'ok' },
     ]} />
@@ -69,6 +71,7 @@ export async function ComplianceScreen() {
     </div>
 
     <div className="grid gap-4 xl:grid-cols-2">
+      {canAml && (
       <RecordList
         title="Screening hits"
         tone={openScreening.length ? 'alert' : undefined}
@@ -76,6 +79,7 @@ export async function ComplianceScreen() {
         rows={openFirst(screening, (item: any) => OPEN_SCREENING.includes(item.status)).map((item: any) => ({ id: item.id, status: item.status, cells: [<Mono key="ref" className="text-xs">{dateTime(item.createdAt)}</Mono>, statusText(item.screeningType), <span key="evidence" className="break-all">{item.evidenceReference}</span>, <StatusBadge key="state" value={item.status} />] }))}
         emptyTitle="No screening hits"
       />
+      )}
       <RecordList
         title="Integrity cases"
         tone={openIntegrity.length ? 'alert' : undefined}
@@ -100,8 +104,8 @@ export async function ComplianceScreen() {
       <h2 className="text-sm font-semibold">Open & review</h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <MutationForm compact title="Open verification case" mutation={`mutation($playerId:ID!,$type:String!,$evidenceReference:String!){openVerificationCase(playerId:$playerId,type:$type,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'type', label: 'Type', type: 'select', options: ['KYC', 'AGE', 'ADDRESS'].map(value => ({ label: value, value })) }, { name: 'evidenceReference', label: 'Evidence reference' }]} submitLabel="Open case" successMessage="Verification case opened." />
-        <MutationForm compact title="Review AML risk" mutation={`mutation($playerId:ID!,$status:String!,$riskBand:String!,$reason:String!){reviewAMLCase(playerId:$playerId,status:$status,riskBand:$riskBand,reason:$reason)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'status', label: 'Case state', type: 'select', options: ['OPEN', 'REVIEW', 'CLOSED'].map(value => ({ label: value, value })) }, { name: 'riskBand', label: 'Risk band', type: 'select', options: ['LOW', 'MEDIUM', 'HIGH'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Restricted reason' }]} submitLabel="Update case" successMessage="AML case updated and audited." />
-        <MutationForm compact title="Record screening" description="Sanctions / PEP" mutation={`mutation($playerId:ID!,$screeningType:String!,$status:String!,$reason:String!,$evidenceReference:String!){recordComplianceScreening(playerId:$playerId,screeningType:$screeningType,status:$status,reason:$reason,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player', type: 'select', options: players.map((item: any) => ({ label: accountNumber(item.id), value: item.id })) }, { name: 'screeningType', label: 'Screening type', type: 'select', options: ['SANCTIONS', 'PEP', 'ADVERSE_MEDIA', 'SOURCE_OF_FUNDS'].map(value => ({ label: value, value })) }, { name: 'status', label: 'Decision', type: 'select', options: ['POTENTIAL', 'REVIEW', 'CONFIRMED', 'CLEARED', 'FALSE_POSITIVE'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Disposition reason' }, { name: 'evidenceReference', label: 'Restricted evidence reference' }]} submitLabel="Record screening" successMessage="Screening result and restrictions saved." />
+        {canAml && <MutationForm compact title="Review AML risk" mutation={`mutation($playerId:ID!,$status:String!,$riskBand:String!,$reason:String!){reviewAMLCase(playerId:$playerId,status:$status,riskBand:$riskBand,reason:$reason)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'status', label: 'Case state', type: 'select', options: ['OPEN', 'REVIEW', 'CLOSED'].map(value => ({ label: value, value })) }, { name: 'riskBand', label: 'Risk band', type: 'select', options: ['LOW', 'MEDIUM', 'HIGH'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Restricted reason' }]} submitLabel="Update case" successMessage="AML case updated and audited." />}
+        {canAml && <MutationForm compact title="Record screening" description="Sanctions / PEP" mutation={`mutation($playerId:ID!,$screeningType:String!,$status:String!,$reason:String!,$evidenceReference:String!){recordComplianceScreening(playerId:$playerId,screeningType:$screeningType,status:$status,reason:$reason,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player', type: 'select', options: players.map((item: any) => ({ label: accountNumber(item.id), value: item.id })) }, { name: 'screeningType', label: 'Screening type', type: 'select', options: ['SANCTIONS', 'PEP', 'ADVERSE_MEDIA', 'SOURCE_OF_FUNDS'].map(value => ({ label: value, value })) }, { name: 'status', label: 'Decision', type: 'select', options: ['POTENTIAL', 'REVIEW', 'CONFIRMED', 'CLEARED', 'FALSE_POSITIVE'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Disposition reason' }, { name: 'evidenceReference', label: 'Restricted evidence reference' }]} submitLabel="Record screening" successMessage="Screening result and restrictions saved." />}
       </div>
     </section>
 

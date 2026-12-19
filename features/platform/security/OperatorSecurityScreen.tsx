@@ -14,6 +14,8 @@ const operatorCapabilities = [
   'canTrade',
   'canManageRisk',
   'canManageCompliance',
+  'canManageAml',
+  'canManageMarketing',
   'canManageFinance',
   'canManageIntegrations',
   'canApproveSensitiveActions',

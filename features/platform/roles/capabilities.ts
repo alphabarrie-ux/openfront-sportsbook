@@ -7,6 +7,8 @@ export const roleCapabilities = [
   { key: "canTrade", label: "Trading", definable: true },
   { key: "canManageRisk", label: "Risk", definable: true },
   { key: "canManageCompliance", label: "Compliance", definable: true },
+  { key: "canManageAml", label: "AML (MLRO)", definable: true },
+  { key: "canManageMarketing", label: "Marketing and promotions", definable: true },
   { key: "canManageFinance", label: "Finance", definable: true },
   { key: "canManageIntegrations", label: "Integrations", definable: true },
   { key: "canApproveSensitiveActions", label: "Approve sensitive actions", definable: true },

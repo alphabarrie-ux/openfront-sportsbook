@@ -11,7 +11,7 @@
     "migrate:gen": "keystone build --no-ui && tsx features/keystone/view-order/generate-view-order.ts && keystone prisma migrate dev",
     "migrate": "prisma migrate deploy",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test --test-concurrency=1 features/sportsbook/**/*.test.ts features/integrations/payment/real-money-guard.test.ts features/storefront/customer/lionbet-app-shell.test.ts features/keystone/lib/internal-origin.test.ts features/keystone/lib/constraint-errors.test.ts features/keystone/lib/keystone-prisma-error.test.ts tests/mcp-oauth.test.cjs",
+    "test": "tsx --test --test-concurrency=1 features/sportsbook/**/*.test.ts features/integrations/payment/real-money-guard.test.ts features/storefront/customer/lionbet-app-shell.test.ts features/platform/roles/presets.test.ts features/keystone/lib/internal-origin.test.ts features/keystone/lib/constraint-errors.test.ts features/keystone/lib/keystone-prisma-error.test.ts tests/mcp-oauth.test.cjs",
     "validate:env": "tsx features/sportsbook/operations/validate-env.ts",
     "verify:audit": "tsx features/sportsbook/operations/verify-audit.ts",
     "verify:migrations": "tsx features/sportsbook/operations/verify-migration-contract.ts",

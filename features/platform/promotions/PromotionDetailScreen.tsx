@@ -48,7 +48,7 @@ export async function PromotionDetailScreen({ promotionId, searchParams }: { pro
   const params = (await searchParams) ?? {},
     redemptionPage = pageFrom({ page: params.rpage }),
     awardPage = pageFrom({ page: params.apage })
-  const operator = await getOperatorContext('canManageSportsbook')
+  const operator = await getOperatorContext('canManageMarketing')
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Promotions" detail title="Promotion"><TenantRequired /></OperatorShell>
   const tenantId = operator.tenantId

@@ -58,6 +58,8 @@ model Role {
   canTrade                   Boolean     @default(false)
   canManageRisk              Boolean     @default(false)
   canManageCompliance        Boolean     @default(false)
+  canManageAml               Boolean     @default(false)
+  canManageMarketing         Boolean     @default(false)
   canManageFinance           Boolean     @default(false)
   canManageIntegrations      Boolean     @default(false)
   canApproveSensitiveActions Boolean     @default(false)
