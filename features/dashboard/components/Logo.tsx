@@ -1,9 +1,11 @@
 import { cn } from "@/lib/utils";
-import { Syne } from "next/font/google";
+import localFont from "next/font/local";
 import { LogoIcon } from "./LogoIcon";
 
-const syne = Syne({
-  subsets: ["latin"],
+// Bundled from npm (@fontsource-variable/syne, OFL-1.1); no Google Fonts fetch at build time.
+const syne = localFont({
+  src: "../../../node_modules/@fontsource-variable/syne/files/syne-latin-wght-normal.woff2",
+  weight: "400 800",
   display: "swap",
   adjustFontFallback: false,
 });

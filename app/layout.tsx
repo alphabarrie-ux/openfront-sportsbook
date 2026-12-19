@@ -2,24 +2,27 @@ import type { Metadata, Viewport } from "next";
 import { ServiceWorkerRegistration } from "@/features/storefront/customer/components/ServiceWorkerRegistration";
 import { storefrontTitle } from "@/features/storefront/lib/data/brand";
 import { storefrontOrigin } from "@/features/storefront/lib/data/origin";
-import { Antonio, Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./sportsbook.css";
 
-const geistSans = Geist({
+// Fonts are bundled from npm (@fontsource-variable, OFL-1.1) so builds and deploys never depend on Google Fonts.
+const geistSans = localFont({
+  src: "../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
   variable: "--font-geist-sans",
-  subsets: ["latin"],
+  weight: "100 900",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
 });
 
 // Storefront display and price numerals.
-const antonio = Antonio({
+const antonio = localFont({
+  src: "../node_modules/@fontsource-variable/antonio/files/antonio-latin-wght-normal.woff2",
   variable: "--font-antonio",
-  subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: "100 700",
 });
 
 /** Fallback title and share details carry the operator's brand name; pages set their own titles. */

@@ -108,6 +108,10 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@fontsource-variable/antonio": "^5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/syne": "^5.3.1",
     "@tailwindcss/postcss": "^4",
     "@types/graphql-upload": "^17.0.0",
     "@types/node": "^20.14.10",
