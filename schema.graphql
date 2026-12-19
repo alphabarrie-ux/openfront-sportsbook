@@ -14335,6 +14335,7 @@ type Mutation {
   rescheduleEvent(eventId: ID!, startAt: String!, reason: String!): Boolean!
   createEventMarket(eventId: ID!, definitionKey: String!, parameters: String!, tradingMode: String!, cashOutEnabled: Boolean!, selections: String!): ID!
   mapProviderEntity(connectionId: ID!, entityType: String!, externalId: String!, canonicalType: String!, canonicalId: ID!, confidence: String!): ID!
+  syncOddsFeed(connectionId: ID!, sport: String!): String!
   requestTraderOverride(targetType: String!, targetId: ID!, overrideType: String!, value: String!, expiresAt: String!, reason: String!): ID!
   requestCorrelationRule(groupKey: String!, sportKey: String!, leftMarketId: ID!, rightMarketId: ID!, decision: String!, reason: String!): ID!
   applyCorrelationRule(groupKey: String!, sportKey: String!, leftMarketId: ID!, rightMarketId: ID!, decision: String!, approvalId: ID!): ID!

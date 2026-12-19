@@ -1,7 +1,8 @@
 import { evidenceHash } from '../domain/engine'
 import { providerInstallationRevision } from '../adapters/installation-revision'
 import { HOUSE_ENVELOPE_SCHEMA } from './internal'
-const ADMITTED_ENVELOPE_SCHEMAS=new Set([HOUSE_ENVELOPE_SCHEMA])
+import { THE_ODDS_API_ENVELOPE_SCHEMA } from './the-odds-api-sync'
+const ADMITTED_ENVELOPE_SCHEMAS=new Set([HOUSE_ENVELOPE_SCHEMA,THE_ODDS_API_ENVELOPE_SCHEMA])
 
 export type InboxJob={id:string;tenantId:string;type:string;rawEnvelopeId:string}
 type InboxAuditAppender=(tx:any,tenantId:string,action:string,targetType:string,targetId:string,payload:unknown)=>Promise<unknown>
