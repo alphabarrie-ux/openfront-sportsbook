@@ -17,6 +17,7 @@ import { AccountPageHeader, AuthenticationRequired, ErrorPanel, LoadingPanel, is
 import { CustomerShell } from '../../components/CustomerShell'
 import { Dot, Notice, Pill, Readouts, Section, Track, label, pillClass, toneFor } from '../../components/kit'
 import { CustomerApiError, formatDate, useCustomerResource, useFrozenSubmission, customerMessage } from '../../lib/customer-api'
+import { GAMBLERS_ANONYMOUS_URL, GAMSTOP_URL, HELPLINE_NUMBER, HELPLINE_TEL, HELPLINE_URL } from '../../components/safer-gambling'
 
 const durationLabel = (days: number | null) => days === null ? 'permanent self-exclusion' : days === 1 ? '24-hour break' : days === 7 ? '7-day break' : '6-week break'
 
@@ -105,7 +106,7 @@ export function ResponsiblePlayScreen() {
       </section>
 
       <Section id="support-heading" title="Independent help">
-        <Track label="Independent help"><a href="https://www.ncpgambling.org/help-treatment/" target="_blank" rel="noreferrer" className={pillClass('raised')}>NCPG help and treatment <ExternalLink aria-hidden="true" /></a><a href="https://www.gamblersanonymous.org/" target="_blank" rel="noreferrer" className={pillClass('raised')}>Gamblers Anonymous <ExternalLink aria-hidden="true" /></a></Track>
+        <Track label="Independent help"><a href={HELPLINE_TEL} className={pillClass('raised')}>Call {HELPLINE_NUMBER} (free, 24/7)</a><a href={HELPLINE_URL} target="_blank" rel="noreferrer" className={pillClass('raised')}>GamCare <ExternalLink aria-hidden="true" /></a><a href={GAMSTOP_URL} target="_blank" rel="noreferrer" className={pillClass('raised')}>GAMSTOP self-exclusion <ExternalLink aria-hidden="true" /></a><a href={GAMBLERS_ANONYMOUS_URL} target="_blank" rel="noreferrer" className={pillClass('raised')}>Gamblers Anonymous <ExternalLink aria-hidden="true" /></a></Track>
       </Section></div>
 
       {responsible.data.history.length > 0 && <Section id="exclusion-history" title="History" count={responsible.data.history.length}><div className="divide-y divide-sb-line border-b border-sb-line">{responsible.data.history.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3.5"><div className="min-w-0"><p className="text-sm font-semibold"><Dot tone={toneFor(item.status)} />{label(item.scope)} exclusion<span className="ml-2 text-xs font-normal text-sb-mute">{label(item.status)}</span></p><p className="mt-0.5 tabular-nums text-xs text-sb-mute">{label(item.source)} · from {formatDate(item.startsAt)} · {item.endsAt ? `until ${formatDate(item.endsAt)}` : 'no end date'}</p></div></div>)}</div></Section>}

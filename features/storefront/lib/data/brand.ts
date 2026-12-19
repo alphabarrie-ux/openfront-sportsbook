@@ -40,6 +40,6 @@ export const getStorefrontBrand = cache(async function (): Promise<StorefrontBra
 
 /** Page title with the brand's name, e.g. "My bets · Northline". */
 export async function storefrontTitle(page?: string) {
-  const name = (await getStorefrontBrand())?.name || 'Sportsbook'
+  const name = (await getStorefrontBrand())?.name || 'LionBet'
   return page ? `${page} · ${name}` : name
 }

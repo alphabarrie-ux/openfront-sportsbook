@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { ServiceWorkerRegistration } from "@/features/storefront/customer/components/ServiceWorkerRegistration";
 import { storefrontTitle } from "@/features/storefront/lib/data/brand";
 import { storefrontOrigin } from "@/features/storefront/lib/data/origin";
 import { Antonio, Geist, Geist_Mono } from "next/font/google";
@@ -31,8 +32,18 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     openGraph: { title: name, description, siteName: name, type: "website" },
     twitter: { card: "summary_large_image", title: name, description },
+    // Installed web app (home screen) on iPhone and Android.
+    applicationName: name,
+    appleWebApp: { capable: true, title: name, statusBarStyle: "black" },
+    formatDetection: { telephone: false },
   };
 }
+
+export const viewport: Viewport = {
+  themeColor: "#0b1f3a",
+  width: "device-width",
+  initialScale: 1,
+};
 
 export default function RootLayout({
   children,
@@ -48,6 +59,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

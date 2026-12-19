@@ -6,7 +6,7 @@ import "./dashboard.css";
 import { getStorefrontBrand } from "@/features/storefront/lib/data/brand";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const name = (await getStorefrontBrand())?.name || "Sportsbook";
+  const name = (await getStorefrontBrand())?.name || "LionBet";
   return { title: `${name} staff`, description: `Staff dashboard for ${name}.` };
 }
 

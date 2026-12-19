@@ -48,7 +48,7 @@ export const getStorefrontRules = cache(async function (): Promise<StorefrontRul
     const rule = general.find(item => wide(item.sportKey) && wide(item.marketDefinitionKey)) ?? general[0]
     const bounds = fundingBoundsMinor(currency.exponent)
     return {
-      brandName: brand.name || 'Sportsbook',
+      brandName: brand.name || 'LionBet',
       minimumAge: policy.minimumAge,
       currency: currency.code,
       currencyExponent: currency.exponent,

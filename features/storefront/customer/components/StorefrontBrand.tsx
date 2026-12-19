@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, type ReactNode } from 'react'
+import { ageLine } from './safer-gambling'
 
 export type StorefrontBrand = { name: string; logoIcon: string; logoColor: string; minimumAge?: number }
 
@@ -15,10 +16,10 @@ export function useStorefrontBrand() {
   return useContext(StorefrontBrandContext)
 }
 
-/** The operator's age line, e.g. "21+. Gambling problem? Call 1-800-GAMBLER." The age is the operator's own minimum-age setting. */
+/** UK age and helpline line. The age is the operator's minimum-age setting, never below 18. */
 export function useAgeLine() {
   const age = useContext(StorefrontBrandContext)?.minimumAge
-  return `${age ? `${age}+. ` : ''}Gambling problem? Call 1-800-GAMBLER.`
+  return ageLine(age)
 }
 
 /** Style for a brand-colored surface (header, hero banner): rotates its brand hue like the E-commerce hero. */

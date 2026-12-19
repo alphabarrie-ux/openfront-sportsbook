@@ -7,6 +7,7 @@ import type { StorefrontRules } from '@/features/storefront/lib/data/rules'
 import { CustomerShell } from '../../customer/components/CustomerShell'
 import { PageTitle, Section } from '../../customer/components/kit'
 import { formatMinor, useCustomerResource } from '../../customer/lib/customer-api'
+import { GAMSTOP_URL, HELPLINE_NAME, HELPLINE_NUMBER, HELPLINE_TEL, HELPLINE_URL } from '@/features/storefront/customer/components/safer-gambling'
 
 const structureNames: Record<string, string> = { STRAIGHT: 'single bets', PARLAY: 'parlays', SYSTEM: 'system bets', ROUND_ROBIN: 'round robins', TEASER: 'teasers', EACH_WAY: 'each-way bets' }
 const list = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
@@ -70,7 +71,7 @@ export function RulesScreen({ rules }: { rules: StorefrontRules }) {
         <Rules>
           <li>You can set deposit, stake, loss and session-time <Link href="/account/limits" className={link}>limits</Link> at any time.</li>
           <li>You can take a break or exclude yourself from <Link href="/account/responsible-play" className={link}>Safer play</Link>. While that is in force we take no bets and no deposits from you.</li>
-          <li>Gambling problem? Call 1-800-GAMBLER, or see <a href="https://www.ncpgambling.org/help-treatment/" target="_blank" rel="noreferrer" className={link}>independent help</a>.</li>
+          <li>Gambling problem? Call the {HELPLINE_NAME} free on <a href={HELPLINE_TEL} className={link}>{HELPLINE_NUMBER}</a> (24/7), or visit <a href={HELPLINE_URL} target="_blank" rel="noreferrer" className={link}>GamCare</a>. You can also block yourself from all UK-licensed gambling sites with <a href={GAMSTOP_URL} target="_blank" rel="noreferrer" className={link}>GAMSTOP</a>.</li>
         </Rules>
       </Section>
 

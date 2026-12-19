@@ -22,6 +22,7 @@ import {
 import { customerApi } from '../lib/customer-api'
 import { DEFAULT_STORE_LOGO_ICON } from '@/features/platform/store-settings/lib/store-logo'
 import { brandHue, useAgeLine, useStorefrontBrand } from './StorefrontBrand'
+import { GAMBLERS_ANONYMOUS_URL, GAMSTOP_URL, HELPLINE_NUMBER, HELPLINE_TEL, HELPLINE_URL } from './safer-gambling'
 import { Track, pillClass } from './kit'
 import { ClosedPanel } from './AccountStates'
 
@@ -69,7 +70,7 @@ export function CustomerShell({
   const brand = useStorefrontBrand()
   const ageLine = useAgeLine()
   const brandFilter = { filter: `hue-rotate(${brandHue(brand)}deg)` }
-  const brandName = brand?.name || 'Sportsbook'
+  const brandName = brand?.name || 'LionBet'
   const logoSvg = brand?.logoIcon || DEFAULT_STORE_LOGO_ICON
   const isCurrent = (href: string) =>
     href === '/'
@@ -184,8 +185,11 @@ export function CustomerShell({
         <Link href="/rules">Rules and terms</Link>
         <Link href="/account/responsible-play">Safer play</Link>
         <Link href="/account/disputes">Support</Link>
-        <a href="https://www.ncpgambling.org/help-treatment/" target="_blank" rel="noreferrer">
-          Independent help
+        <a href={HELPLINE_URL} target="_blank" rel="noreferrer">
+          GamCare
+        </a>
+        <a href={GAMSTOP_URL} target="_blank" rel="noreferrer">
+          GAMSTOP self-exclusion
         </a>
       </footer>
     </div>
@@ -198,15 +202,21 @@ function ClosedState() {
       <div className="mt-4">
         <Track label="Independent help">
           <a
-            href="https://www.ncpgambling.org/help-treatment/"
+            href={HELPLINE_TEL}
+            className={pillClass('raised', 'sm')}
+          >
+            Call {HELPLINE_NUMBER} (free, 24/7)
+          </a>
+          <a
+            href={GAMSTOP_URL}
             target="_blank"
             rel="noreferrer"
             className={pillClass('raised', 'sm')}
           >
-            NCPG help and treatment
+            GAMSTOP self-exclusion
           </a>
           <a
-            href="https://www.gamblersanonymous.org/"
+            href={GAMBLERS_ANONYMOUS_URL}
             target="_blank"
             rel="noreferrer"
             className={pillClass('raised', 'sm')}
