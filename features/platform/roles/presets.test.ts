@@ -47,3 +47,14 @@ test('the migration adds both permissions and keeps everyone\'s current access',
   assert.match(sql, /SET "canManageMarketing" = true WHERE "canManageSportsbook" = true/)
   assert.match(read('schema.prisma'), /canManageAml\s+Boolean\s+@default\(false\)/)
 })
+
+test('every staff permission counts as a staff account, so holders can enrol in two-factor sign-in', () => {
+  const source = read('features/keystone/mutations/sportsbook-full.ts')
+  const enrolment = source.split('\n').find((line) => line.includes('beginOperatorMfaEnrollment:async'))
+  assert.ok(enrolment, 'two-factor enrolment resolver found')
+  const lists = [...enrolment.matchAll(/\[((?:'can[A-Za-z]+',?)+)\]/g)].map((m) => m[1].split(',').map((k) => k.replace(/'/g, '')))
+  assert.ok(lists.length >= 2, 'begin and complete enrolment both check staff permissions')
+  const staffKeys = definableRoleCapabilities.map((c: { key: string }) => c.key).filter((key: string) => key !== 'canAccessDashboard')
+  for (const list of lists) for (const key of staffKeys) assert.ok(list.includes(key), `${key} must allow two-factor enrolment`)
+  for (const preset of LIONBET_ROLE_PRESETS) assert.ok(Object.keys(preset.capabilities).some((key) => key !== 'canAccessDashboard' && lists[0].includes(key)), `${preset.name} preset can enrol in two-factor`)
+})
