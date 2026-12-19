@@ -1222,6 +1222,7 @@ body {
 }
 
 /* LionBet theme: navy, gold, white, charcoal */
+.mast { background: #0b1f3a; border-bottom-color: #d4af37; }
 :root {
   --background: #f7f7f5; --foreground: #15181e; --card: #ffffff; --card-foreground: #15181e;
   --primary: #0b1f3a; --primary-foreground: #ffffff; --accent: #f3e9cc; --accent-foreground: #0b1f3a; --ring: #b8962e;
@@ -1230,3 +1231,12 @@ body {
   --background: #101318; --foreground: #f5f5f2; --card: #181c23; --card-foreground: #f5f5f2;
   --primary: #d4af37; --primary-foreground: #0b1f3a; --accent: #1b2d4a; --accent-foreground: #f5f5f2; --ring: #d4af37;
 }
+
+/* LionBet: install-app strip under the header */
+.lb-install { background: #f3e9cc; color: #0b1f3a; border-bottom: 1px solid #d4af37; }
+.lb-install > .frame { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-block: 6px; font-size: 14px; }
+.lb-install p { margin: 0; flex: 1; min-width: 0; }
+.lb-install-share { display: inline; vertical-align: -2px; margin-inline: 2px; }
+.lb-install-go { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #0b1f3a; color: #ffffff; font-weight: 700; white-space: nowrap; }
+.lb-install-close { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px; color: #0b1f3a; flex-shrink: 0; }
+.lb-install button:focus-visible { outline: 3px solid #0b1f3a; outline-offset: 2px; }

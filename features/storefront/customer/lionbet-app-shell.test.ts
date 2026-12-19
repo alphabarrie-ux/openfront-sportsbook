@@ -61,3 +61,19 @@ test('UK age and helpline line: never below 18, UK helpline, no US number', () =
   assert.match(ageLine(21), /^21\+/)
   assert.doesNotMatch(ageLine(), /1-800|GAMBLER/)
 })
+
+import { installMode } from './components/install-mode'
+
+const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+const IPHONE_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1'
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
+
+test('install help: browser prompt where offered, iPhone steps in Safari only, nothing once installed or dismissed', () => {
+  const base = { standalone: false, hasPrompt: false, dismissed: false }
+  assert.equal(installMode({ ...base, userAgent: ANDROID, hasPrompt: true }), 'prompt')
+  assert.equal(installMode({ ...base, userAgent: ANDROID }), null)
+  assert.equal(installMode({ ...base, userAgent: IPHONE_SAFARI }), 'ios')
+  assert.equal(installMode({ ...base, userAgent: IPHONE_CHROME }), null)
+  assert.equal(installMode({ ...base, userAgent: IPHONE_SAFARI, standalone: true }), null)
+  assert.equal(installMode({ ...base, userAgent: ANDROID, hasPrompt: true, dismissed: true }), null)
+})

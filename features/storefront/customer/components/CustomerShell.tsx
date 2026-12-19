@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -22,6 +23,7 @@ import {
 import { customerApi } from '../lib/customer-api'
 import { DEFAULT_STORE_LOGO_ICON } from '@/features/platform/store-settings/lib/store-logo'
 import { brandHue, useAgeLine, useStorefrontBrand } from './StorefrontBrand'
+import { InstallAppBanner } from './InstallAppBanner'
 import { GAMBLERS_ANONYMOUS_URL, GAMSTOP_URL, HELPLINE_NUMBER, HELPLINE_TEL, HELPLINE_URL } from './safer-gambling'
 import { Track, pillClass } from './kit'
 import { ClosedPanel } from './AccountStates'
@@ -71,7 +73,8 @@ export function CustomerShell({
   const ageLine = useAgeLine()
   const brandFilter = { filter: `hue-rotate(${brandHue(brand)}deg)` }
   const brandName = brand?.name || 'LionBet'
-  const logoSvg = brand?.logoIcon || DEFAULT_STORE_LOGO_ICON
+  // LionBet: the lion mark unless staff upload their own logo in Store Settings.
+  const customLogo = brand?.logoIcon && brand.logoIcon !== DEFAULT_STORE_LOGO_ICON ? brand.logoIcon : null
   const isCurrent = (href: string) =>
     href === '/'
       ? pathname === '/' || pathname.startsWith('/events') || pathname.startsWith('/betslip')
@@ -97,7 +100,9 @@ export function CustomerShell({
       <header className="mast">
         <div className="frame">
           <Link href="/" data-testid="nav-store-link" className="identity">
-            <span style={brandFilter} aria-hidden="true" dangerouslySetInnerHTML={{ __html: logoSvg }} />
+            {customLogo
+              ? <span style={brandFilter} aria-hidden="true" dangerouslySetInnerHTML={{ __html: customLogo }} />
+              : <span aria-hidden="true"><Image src="/icons/header-lion.png" alt="" width={36} height={36} priority style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span>}
             <strong>{brandName}</strong>
           </Link>
           <nav aria-label="Primary navigation" className="primary">
@@ -161,6 +166,7 @@ export function CustomerShell({
           ))}
         </nav>
       </header>
+      <InstallAppBanner />
       <main id="main-content" className={current ? 'cabinet' : ''}>
         {current && (
           <nav ref={sections} aria-label="Account sections" className="sections sb-scroll">
