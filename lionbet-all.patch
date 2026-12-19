@@ -1,0 +1,255 @@
+From 53b5692216601421ff92fe95eed434a658386532 Mon Sep 17 00:00:00 2001
+From: LionBet <dev@lionbet.uk>
+Date: Thu, 17 Dec 2026 18:39:46 +0000
+Subject: [PATCH 1/3] LionBet: test-only payment lock and Openfront audit
+
+---
+ OPENFRONT_AUDIT.md                            | 23 +++++++++++++++++++
+ features/integrations/payment/authorizenet.ts |  3 ++-
+ .../payment/real-money-guard.test.ts          |  8 +++++++
+ .../integrations/payment/real-money-guard.ts  |  5 ++++
+ features/integrations/payment/stripe.ts       |  2 ++
+ package.json                                  |  2 +-
+ 6 files changed, 41 insertions(+), 2 deletions(-)
+ create mode 100644 OPENFRONT_AUDIT.md
+ create mode 100644 features/integrations/payment/real-money-guard.test.ts
+ create mode 100644 features/integrations/payment/real-money-guard.ts
+
+diff --git a/OPENFRONT_AUDIT.md b/OPENFRONT_AUDIT.md
+new file mode 100644
+index 0000000..e235d5d
+--- /dev/null
++++ b/OPENFRONT_AUDIT.md
+@@ -0,0 +1,23 @@
++# Openfront Sportsbook audit (first pass), 17 Dec 2026
++
++**Recommendation: adopt as the development base, subject to the licensing question below.**
++
++## Checked
++- Commit ad8f001 (14 Dec 2026). LICENSE file and package.json: MIT. The README's "no license file" note is out of date.
++- Next.js, KeystoneJS, Prisma. Existing tests: 79/79 passed.
++- Present: double-entry journals, holds, settlement and corrections; models for limits, self-exclusion, AML cases, KYC checks, approvals, audit.
++
++## Gaps and unverified
++- No GAMSTOP integration found by keyword search.
++- No Odds API adapter found. "Accumulator" not found; combination wagers are described in the README but not tested by me.
++- npm audit reports vulnerabilities; not yet triaged.
++- Not reviewed: security, database constraints, concurrency, settlement correctness, running the app.
++
++## Regulatory dependencies (for your lawyer)
++- Gambling Act 2005: manufacturing or adapting gambling software needs a Gambling Commission software licence. An operator developing for its own use may need a linked or supplementary one. Ask about this before further adaptation.
++  https://www.gamblingcommission.gov.uk/licensees-and-businesses/print/what-is-gambling-software
++- Remote betting operating licence: not yet issued.
++- RTS testing, GAMSTOP, payment provider approval, data redistribution rights.
++
++## LionBet changes (branch lionbet/dev)
++- Stripe accepts test keys only; Authorize.net is sandbox only. Live payments on other routes (e.g. retail cage) are not covered.
+diff --git a/features/integrations/payment/authorizenet.ts b/features/integrations/payment/authorizenet.ts
+index ea7070f..a489335 100644
+--- a/features/integrations/payment/authorizenet.ts
++++ b/features/integrations/payment/authorizenet.ts
+@@ -20,7 +20,8 @@ type Input = {
+   headers?: Record<string, string>;
+ };
+ 
+-const isProduction = () => process.env.AUTHORIZENET_ENV === "production";
++// LionBet pre-licensing lock: always the Authorize.net sandbox.
++const isProduction = (): boolean => false;
+ const endpoint = () =>
+   isProduction() ? "https://api.authorize.net/xml/v1/request.api" : "https://apitest.authorize.net/xml/v1/request.api";
+ 
+diff --git a/features/integrations/payment/real-money-guard.test.ts b/features/integrations/payment/real-money-guard.test.ts
+new file mode 100644
+index 0000000..81ac3be
+--- /dev/null
++++ b/features/integrations/payment/real-money-guard.test.ts
+@@ -0,0 +1,8 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { assertTestStripeKey } from './real-money-guard'
++
++test('only Stripe test keys pass', () => {
++  assert.doesNotThrow(() => assertTestStripeKey('sk_test_x'))
++  for (const k of ['sk_live_x', 'rk_live_x', '', 'abc']) assert.throws(() => assertTestStripeKey(k), /REAL_MONEY_DISABLED/)
++})
+diff --git a/features/integrations/payment/real-money-guard.ts b/features/integrations/payment/real-money-guard.ts
+new file mode 100644
+index 0000000..bff93b8
+--- /dev/null
++++ b/features/integrations/payment/real-money-guard.ts
+@@ -0,0 +1,5 @@
++// LionBet pre-licensing lock: live payment credentials are refused.
++// Deliberately no env override: enabling real money needs a reviewed code change.
++export function assertTestStripeKey(key: string): void {
++  if (!/^(sk|rk)_test_/.test(key)) throw new Error('REAL_MONEY_DISABLED')
++}
+diff --git a/features/integrations/payment/stripe.ts b/features/integrations/payment/stripe.ts
+index 3df7658..f6b949c 100644
+--- a/features/integrations/payment/stripe.ts
++++ b/features/integrations/payment/stripe.ts
+@@ -1,3 +1,4 @@
++import { assertTestStripeKey } from "./real-money-guard";
+ import Stripe from "stripe";
+ 
+ // Stripe adapter (shared six-function shape, after Openfront E-commerce features/integrations/payment/stripe.ts).
+@@ -22,6 +23,7 @@ export const STRIPE_PAYMENT_METHOD_DESCRIPTOR = "stripe.payment_method";
+ const client = () => {
+   const key = process.env.STRIPE_SECRET_KEY;
+   if (!key) throw new Error("Stripe secret key is not configured");
++  assertTestStripeKey(key);
+   return new Stripe(key, { apiVersion: "2025-08-27.basil", maxNetworkRetries: 2, timeout: 30_000 });
+ };
+ 
+diff --git a/package.json b/package.json
+index 154710c..b94095b 100644
+--- a/package.json
++++ b/package.json
+@@ -11,7 +11,7 @@
+     "migrate:gen": "keystone build --no-ui && tsx features/keystone/view-order/generate-view-order.ts && keystone prisma migrate dev",
+     "migrate": "prisma migrate deploy",
+     "typecheck": "tsc --noEmit",
+-    "test": "tsx --test --test-concurrency=1 features/sportsbook/**/*.test.ts features/keystone/lib/internal-origin.test.ts features/keystone/lib/constraint-errors.test.ts features/keystone/lib/keystone-prisma-error.test.ts tests/mcp-oauth.test.cjs",
++    "test": "tsx --test --test-concurrency=1 features/sportsbook/**/*.test.ts features/integrations/payment/real-money-guard.test.ts features/keystone/lib/internal-origin.test.ts features/keystone/lib/constraint-errors.test.ts features/keystone/lib/keystone-prisma-error.test.ts tests/mcp-oauth.test.cjs",
+     "validate:env": "tsx features/sportsbook/operations/validate-env.ts",
+     "verify:audit": "tsx features/sportsbook/operations/verify-audit.ts",
+     "verify:migrations": "tsx features/sportsbook/operations/verify-migration-contract.ts",
+-- 
+2.43.0
+
+
+From 595ea7c7c9a6c2c9f6866fc663bae9bc1c36a974 Mon Sep 17 00:00:00 2001
+From: LionBet <dev@lionbet.uk>
+Date: Thu, 17 Dec 2026 18:44:19 +0000
+Subject: [PATCH 2/3] LionBet: theme and homepage banner
+
+---
+ app/page.tsx                                        |  3 ++-
+ app/sportsbook.css                                  | 10 ++++++++++
+ .../storefront/sportsbook/screens/LionBetHero.tsx   | 13 +++++++++++++
+ 3 files changed, 25 insertions(+), 1 deletion(-)
+ create mode 100644 features/storefront/sportsbook/screens/LionBetHero.tsx
+
+diff --git a/app/page.tsx b/app/page.tsx
+index 8cafa5a..861aa80 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -1,3 +1,4 @@
++import { LionBetHero } from '@/features/storefront/sportsbook/screens/LionBetHero'
+ import { SportsbookHome } from '@/features/storefront/sportsbook/screens/SportsbookHome'
+ import { StorefrontLayout } from '@/features/storefront/customer/components/StorefrontLayout'
+ import { loadBoardCatalog } from '@/features/storefront/lib/data/catalog-route'
+@@ -10,5 +11,5 @@ export async function generateMetadata() {
+ }
+ 
+ export default async function Home() {
+-  return <StorefrontLayout><SportsbookHome initialCatalog={await loadBoardCatalog()} /></StorefrontLayout>
++  return <StorefrontLayout><LionBetHero /><SportsbookHome initialCatalog={await loadBoardCatalog()} /></StorefrontLayout>
+ }
+diff --git a/app/sportsbook.css b/app/sportsbook.css
+index 14657ad..06894e3 100644
+--- a/app/sportsbook.css
++++ b/app/sportsbook.css
+@@ -1220,3 +1220,13 @@ body {
+     @apply bg-background text-foreground;
+   }
+ }
++
++/* LionBet theme: navy, gold, white, charcoal */
++:root {
++  --background: #f7f7f5; --foreground: #15181e; --card: #ffffff; --card-foreground: #15181e;
++  --primary: #0b1f3a; --primary-foreground: #ffffff; --accent: #f3e9cc; --accent-foreground: #0b1f3a; --ring: #b8962e;
++}
++.dark {
++  --background: #101318; --foreground: #f5f5f2; --card: #181c23; --card-foreground: #f5f5f2;
++  --primary: #d4af37; --primary-foreground: #0b1f3a; --accent: #1b2d4a; --accent-foreground: #f5f5f2; --ring: #d4af37;
++}
+diff --git a/features/storefront/sportsbook/screens/LionBetHero.tsx b/features/storefront/sportsbook/screens/LionBetHero.tsx
+new file mode 100644
+index 0000000..a41ca14
+--- /dev/null
++++ b/features/storefront/sportsbook/screens/LionBetHero.tsx
+@@ -0,0 +1,13 @@
++export function LionBetHero() {
++  return (
++    <section className="border-b-4 border-[#d4af37] bg-[#0b1f3a] px-4 py-8 text-white">
++      <div className="mx-auto max-w-6xl">
++        <p className="text-2xl font-black tracking-[0.2em] text-[#d4af37]">LIONBET</p>
++        <h1 className="mt-2 text-3xl font-bold">Your sport. Your call.</h1>
++        <p className="mt-3 max-w-xl text-sm text-white/80">
++          Pre-launch test site. LionBet is not yet licensed and does not accept real-money bets. 18+ only.
++        </p>
++      </div>
++    </section>
++  )
++}
+-- 
+2.43.0
+
+
+From ab4a90ebe8ad93d8646ffb083e758aaef3a86be9 Mon Sep 17 00:00:00 2001
+From: LionBet <dev@lionbet.uk>
+Date: Thu, 17 Dec 2026 18:47:21 +0000
+Subject: [PATCH 3/3] LionBet: The Odds API adapter
+
+---
+ .../sportsbook/adapters/the-odds-api.test.ts  | 20 +++++++++++++++++++
+ features/sportsbook/adapters/the-odds-api.ts  | 20 +++++++++++++++++++
+ 2 files changed, 40 insertions(+)
+ create mode 100644 features/sportsbook/adapters/the-odds-api.test.ts
+ create mode 100644 features/sportsbook/adapters/the-odds-api.ts
+
+diff --git a/features/sportsbook/adapters/the-odds-api.test.ts b/features/sportsbook/adapters/the-odds-api.test.ts
+new file mode 100644
+index 0000000..8de38b5
+--- /dev/null
++++ b/features/sportsbook/adapters/the-odds-api.test.ts
+@@ -0,0 +1,20 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { fetchOdds, normaliseOdds } from './the-odds-api'
++
++// Invented fixture, for tests only.
++const body = [{ id: 'e1', sport_key: 'soccer_epl', commence_time: '2027-01-01T15:00:00Z', home_team: 'A', away_team: 'B',
++  bookmakers: [{ key: 'bk', markets: [{ key: 'h2h', last_update: 't', outcomes: [{ name: 'A', price: 2.5 }, { name: 'B', price: 1 }] }] }] }]
++
++test('normalises and drops invalid prices', () => {
++  const out = normaliseOdds(body)
++  assert.equal(out.length, 1)
++  assert.equal(out[0].decimalOdds, 2.5)
++  assert.throws(() => normaliseOdds({}), /BAD_PROVIDER_PAYLOAD/)
++})
++
++test('handles missing key and rate limit', async () => {
++  await assert.rejects(fetchOdds('soccer_epl', ''), /KEY_MISSING/)
++  const limited = (async () => new Response('', { status: 429 })) as typeof fetch
++  await assert.rejects(fetchOdds('soccer_epl', 'k', limited), /HTTP_429/)
++})
+diff --git a/features/sportsbook/adapters/the-odds-api.ts b/features/sportsbook/adapters/the-odds-api.ts
+new file mode 100644
+index 0000000..69c9d3f
+--- /dev/null
++++ b/features/sportsbook/adapters/the-odds-api.ts
+@@ -0,0 +1,20 @@
++// Provider-neutral shape, so another odds supplier only needs its own adapter.
++export interface FeedPrice { externalEventId: string; sport: string; startsAt: string; home: string; away: string; bookmaker: string; market: string; selection: string; line?: number; decimalOdds: number; updatedAt: string }
++
++export function normaliseOdds(body: unknown): FeedPrice[] {
++  if (!Array.isArray(body)) throw new Error('BAD_PROVIDER_PAYLOAD')
++  return body.flatMap((e: any) => (e.bookmakers ?? []).flatMap((b: any) => (b.markets ?? []).flatMap((m: any) =>
++    (m.outcomes ?? []).filter((o: any) => Number.isFinite(o.price) && o.price > 1).map((o: any) => ({
++      externalEventId: e.id, sport: e.sport_key, startsAt: e.commence_time, home: e.home_team, away: e.away_team,
++      bookmaker: b.key, market: m.key, selection: o.name, line: o.point,
++      decimalOdds: o.price, updatedAt: m.last_update ?? b.last_update,
++    })))))
++}
++
++export async function fetchOdds(sport: string, apiKey = process.env.THE_ODDS_API_KEY, get: typeof fetch = fetch) {
++  if (!apiKey) throw new Error('ODDS_API_KEY_MISSING')
++  const url = `https://api.the-odds-api.com/v4/sports/${encodeURIComponent(sport)}/odds/?regions=uk&markets=h2h&oddsFormat=decimal`
++  const res = await get(url, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(10_000) })
++  if (!res.ok) throw new Error(`ODDS_API_HTTP_${res.status}`)
++  return { prices: normaliseOdds(await res.json()), creditsRemaining: res.headers.get('x-requests-remaining') }
++}
+-- 
+2.43.0
+
