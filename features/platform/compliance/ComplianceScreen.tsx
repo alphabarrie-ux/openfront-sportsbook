@@ -4,18 +4,20 @@ import { accountNumber } from "@/features/sportsbook/domain/references";
 import { Mono } from '../components/kit'
 import { MetricGrid, RecordList, StatusBadge } from '../components/WorkflowUI'
 import { dateTime, statusText } from '../lib/format'
-import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from '../lib/operator'
+import { getOperatorReadContext, notFoundWhenForbidden, platformPrisma as prisma } from '../lib/operator'
 
 const OPEN_SCREENING = ['POTENTIAL', 'REVIEW', 'CONFIRMED']
 const CLOSED_INTEGRITY = ['CLEARED', 'CLOSED']
 const CLOSED_PRIVACY = ['COMPLETED', 'DENIED']
 
 export async function ComplianceScreen() {
-  const operator = await getOperatorContext('canManageCompliance')
+  const operator = await getOperatorReadContext('canManageCompliance')
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Compliance" title="Compliance & integrity"><TenantRequired /></OperatorShell>
   // LionBet: AML cases and screening hits are for the MLRO and deputies (canManageAml), not all of compliance.
   const canAml = operator.capabilities.canManageAml
+  // Read-only oversight (Management) sees the queues but none of the decision forms.
+  const canCompliance = operator.capabilities.canManageCompliance
   const tenantId = operator.tenantId,
     [players, verification, aml, screening, geo, affordability, integrity, privacy, restrictions] = await Promise.all([
       prisma.player.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 }),
@@ -67,7 +69,7 @@ export async function ComplianceScreen() {
         }))}
         emptyTitle="No pending verification"
       />
-      <MutationForm compact title="Decide verification" mutation={`mutation($caseId:ID!,$decision:String!,$reason:String!){decideVerificationCase(caseId:$caseId,decision:$decision,reason:$reason)}`} fields={[{ name: 'caseId', label: 'Case ID' }, { name: 'decision', label: 'Decision', type: 'select', options: ['APPROVED', 'REJECTED'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Reason code' }]} submitLabel="Record decision" successMessage="Verification evidence decided." />
+      {canCompliance && <MutationForm compact title="Decide verification" mutation={`mutation($caseId:ID!,$decision:String!,$reason:String!){decideVerificationCase(caseId:$caseId,decision:$decision,reason:$reason)}`} fields={[{ name: 'caseId', label: 'Case ID' }, { name: 'decision', label: 'Decision', type: 'select', options: ['APPROVED', 'REJECTED'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Reason code' }]} submitLabel="Record decision" successMessage="Verification evidence decided." />}
     </div>
 
     <div className="grid gap-4 xl:grid-cols-2">
@@ -97,13 +99,13 @@ export async function ComplianceScreen() {
         rows={openFirst(privacy, (item: any) => !CLOSED_PRIVACY.includes(item.status)).map((item: any) => ({ id: item.id, status: item.status, cells: [<Mono key="req" className="text-xs">{dateTime(item.createdAt)}</Mono>, statusText(item.type), <Mono key="due">{dateTime(item.dueAt)}</Mono>, <StatusBadge key="status" value={item.status} />] }))}
         emptyTitle="No privacy requests"
       />
-      <MutationForm compact requireReview title="Process privacy request" mutation={`mutation($requestId:ID!,$status:String!,$reason:String!,$artifactReference:String){transitionPrivacyRequest(requestId:$requestId,status:$status,reason:$reason,artifactReference:$artifactReference)}`} fields={[{ name: 'requestId', label: 'Privacy request', type: 'select', options: privacy.filter((item: any) => !CLOSED_PRIVACY.includes(item.status)).map((item: any) => ({ label: `${statusText(item.type)} · opened ${dateTime(item.createdAt)} · ${item.status} · due ${dateTime(item.dueAt)}`, value: item.id })) }, { name: 'status', label: 'Next state', type: 'select', options: [{ label: 'Verifying identity', value: 'VERIFYING' }, { label: 'In progress', value: 'IN_PROGRESS' }, { label: 'Completed', value: 'COMPLETED' }, { label: 'Denied', value: 'DENIED' }] }, { name: 'reason', label: 'Decision reason', type: 'textarea' }, { name: 'artifactReference', label: 'Response artifact reference', required: false }]} submitLabel="Record privacy step" successMessage="Privacy request updated." />
+      {canCompliance && <MutationForm compact requireReview title="Process privacy request" mutation={`mutation($requestId:ID!,$status:String!,$reason:String!,$artifactReference:String){transitionPrivacyRequest(requestId:$requestId,status:$status,reason:$reason,artifactReference:$artifactReference)}`} fields={[{ name: 'requestId', label: 'Privacy request', type: 'select', options: privacy.filter((item: any) => !CLOSED_PRIVACY.includes(item.status)).map((item: any) => ({ label: `${statusText(item.type)} · opened ${dateTime(item.createdAt)} · ${item.status} · due ${dateTime(item.dueAt)}`, value: item.id })) }, { name: 'status', label: 'Next state', type: 'select', options: [{ label: 'Verifying identity', value: 'VERIFYING' }, { label: 'In progress', value: 'IN_PROGRESS' }, { label: 'Completed', value: 'COMPLETED' }, { label: 'Denied', value: 'DENIED' }] }, { name: 'reason', label: 'Decision reason', type: 'textarea' }, { name: 'artifactReference', label: 'Response artifact reference', required: false }]} submitLabel="Record privacy step" successMessage="Privacy request updated." />}
     </div>
 
     <section className="min-w-0 space-y-3">
       <h2 className="text-sm font-semibold">Open & review</h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <MutationForm compact title="Open verification case" mutation={`mutation($playerId:ID!,$type:String!,$evidenceReference:String!){openVerificationCase(playerId:$playerId,type:$type,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'type', label: 'Type', type: 'select', options: ['KYC', 'AGE', 'ADDRESS'].map(value => ({ label: value, value })) }, { name: 'evidenceReference', label: 'Evidence reference' }]} submitLabel="Open case" successMessage="Verification case opened." />
+        {canCompliance && <MutationForm compact title="Open verification case" mutation={`mutation($playerId:ID!,$type:String!,$evidenceReference:String!){openVerificationCase(playerId:$playerId,type:$type,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'type', label: 'Type', type: 'select', options: ['KYC', 'AGE', 'ADDRESS'].map(value => ({ label: value, value })) }, { name: 'evidenceReference', label: 'Evidence reference' }]} submitLabel="Open case" successMessage="Verification case opened." />}
         {canAml && <MutationForm compact title="Review AML risk" mutation={`mutation($playerId:ID!,$status:String!,$riskBand:String!,$reason:String!){reviewAMLCase(playerId:$playerId,status:$status,riskBand:$riskBand,reason:$reason)}`} fields={[{ name: 'playerId', label: 'Player ID' }, { name: 'status', label: 'Case state', type: 'select', options: ['OPEN', 'REVIEW', 'CLOSED'].map(value => ({ label: value, value })) }, { name: 'riskBand', label: 'Risk band', type: 'select', options: ['LOW', 'MEDIUM', 'HIGH'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Restricted reason' }]} submitLabel="Update case" successMessage="AML case updated and audited." />}
         {canAml && <MutationForm compact title="Record screening" description="Sanctions / PEP" mutation={`mutation($playerId:ID!,$screeningType:String!,$status:String!,$reason:String!,$evidenceReference:String!){recordComplianceScreening(playerId:$playerId,screeningType:$screeningType,status:$status,reason:$reason,evidenceReference:$evidenceReference)}`} fields={[{ name: 'playerId', label: 'Player', type: 'select', options: players.map((item: any) => ({ label: accountNumber(item.id), value: item.id })) }, { name: 'screeningType', label: 'Screening type', type: 'select', options: ['SANCTIONS', 'PEP', 'ADVERSE_MEDIA', 'SOURCE_OF_FUNDS'].map(value => ({ label: value, value })) }, { name: 'status', label: 'Decision', type: 'select', options: ['POTENTIAL', 'REVIEW', 'CONFIRMED', 'CLEARED', 'FALSE_POSITIVE'].map(value => ({ label: value, value })) }, { name: 'reason', label: 'Disposition reason' }, { name: 'evidenceReference', label: 'Restricted evidence reference' }]} submitLabel="Record screening" successMessage="Screening result and restrictions saved." />}
       </div>

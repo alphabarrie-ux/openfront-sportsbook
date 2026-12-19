@@ -9,6 +9,8 @@ import { hrefWith } from "../../lib/paging";
 export type TradingMarketRow = { id: string; eventName: string; definitionKey: string; selections: string; latestPrice: string; status: string | null };
 
 export type TradingPageData = {
+  /** False for read-only oversight (Management): controls are hidden; the server refuses them anyway. */
+  canAct: boolean;
   rows: TradingMarketRow[];
   total: number;
   allMarkets: number;
@@ -91,13 +93,13 @@ export function TradingPageClient({ data }: { data: TradingPageData }) {
       emptyAction={<Track>{filtered ? <PillLink size="sm" href={basePath}>Clear filters</PillLink> : <PillLink size="sm" variant="primary" href="/dashboard/platform/catalog#create-event">Create event</PillLink>}</Track>}
       pagination={{ page: data.page, pageSize: data.pageSize, total: data.total, hrefForPage: (next) => hrefWith(basePath, { q: data.search, status: data.status, page: next }) }}
     />
-    <section aria-labelledby="trading-controls" className="space-y-3">
+    {data.canAct ? <section aria-labelledby="trading-controls" className="space-y-3">
       <h2 id="trading-controls" className="text-sm font-semibold">Controls</h2>
       <div className="grid gap-4 xl:grid-cols-3">
         <MutationForm compact title="Event clock & state" mutation={`mutation($eventId:ID!,$status:String!,$livePhase:String,$clockSeconds:Int,$reason:String!){setEventTradingState(eventId:$eventId,status:$status,livePhase:$livePhase,clockSeconds:$clockSeconds,reason:$reason)}`} fields={[{ name: 'eventId', label: 'Event', type: 'select', options: data.eventOptions, emptyOptionsMessage: 'No event with markets yet.' }, { name: 'status', label: 'State', type: 'select', options: [['SCHEDULED', 'Not started'], ['LIVE', 'In play'], ['SUSPENDED', 'Suspended'], ['ENDED', 'Ended'], ['CANCELLED', 'Cancelled']].map(([value, label]) => ({ label, value })) }, { name: 'livePhase', label: 'Live phase', defaultValue: 'Q2', required: false }, { name: 'clockSeconds', label: 'Clock seconds', type: 'number', transform: 'int', defaultValue: 0, required: false }, { name: 'reason', label: 'Reason', placeholder: 'Why this is needed and what you reviewed' }]} submitLabel="Apply event state" successMessage="Event state, clock and safety action persisted." />
         <MutationForm compact title="Request status override" description="Suspend or close only" mutation={`mutation($targetType:String!,$targetId:ID!,$overrideType:String!,$value:String!,$expiresAt:String!,$reason:String!){requestTraderOverride(targetType:$targetType,targetId:$targetId,overrideType:$overrideType,value:$value,expiresAt:$expiresAt,reason:$reason)}`} fields={[{ name: 'targetType', label: 'Target type', type: 'hidden', defaultValue: 'MARKET' }, { name: 'targetId', label: 'Market', type: 'select', options: data.overrideTargetOptions }, { name: 'overrideType', label: 'Override', type: 'hidden', defaultValue: 'STATUS' }, { name: 'value', label: 'Status', type: 'select', options: [{ label: 'Suspend', value: '{"status":"SUSPENDED"}' }, { label: 'Close', value: '{"status":"CLOSED"}' }] }, { name: 'expiresAt', label: `Expires (${data.overrideZone})`, type: 'datetime-local', defaultValue: data.overrideExpiresAt }, { name: 'reason', label: 'Reason', placeholder: 'Why this is needed and what you reviewed' }]} submitLabel="Request override" successMessage="Override approval requested." />
         <div className="grid content-start gap-3">{data.approvedOverrides.length ? data.approvedOverrides.map((item) => <MutationForm key={item.id} compact title={`Approved: ${item.label}`} description={item.detail} mutation={`mutation($overrideId:ID!,$approvalId:ID!){applyTraderOverride(overrideId:$overrideId,approvalId:$approvalId)}`} fields={[{ name: 'overrideId', label: 'Override', type: 'hidden', defaultValue: item.id }, { name: 'approvalId', label: 'Approval', type: 'hidden', defaultValue: item.approvalId }]} submitLabel="Apply override" successMessage="Override in force." />) : <p className="rounded-[4px] bg-muted/60 px-4 py-3 text-sm">No approved override yet. Once a second person approves one, it appears here to apply.</p>}</div>
       </div>
-    </section>
+    </section> : <p className="text-sm text-muted-foreground">Read-only view. Trading controls are for Trading staff.</p>}
   </>;
 }

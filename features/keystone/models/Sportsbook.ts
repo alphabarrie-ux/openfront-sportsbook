@@ -1,7 +1,7 @@
 import { list as keystoneList } from '@keystone-6/core'
 import { denyAll } from '@keystone-6/core/access'
 import { checkbox, integer, json, relationship, select, text, timestamp } from '@keystone-6/core/fields'
-import { currentCapability, currentTenantItemScope, currentTenantScope, isSignedIn } from '../access'
+import { currentCapability, currentReadCapability, currentTenantItemScope, currentTenantScope, isSignedIn } from '../access'
 import { trackingFields } from './trackingFields'
 import { DEFAULT_STORE_LOGO_COLOR, DEFAULT_STORE_LOGO_ICON, normalizeStoreLogoColor } from '../../platform/store-settings/lib/store-logo'
 import { sanitizeStoreLogoSvg } from '../utils/storeLogo'
@@ -11,7 +11,7 @@ const list=(config:any)=>keystoneList({...config,ui:{hideNavigation:true,hideCre
 const requiredText = () => text({ validation: { isRequired: true } })
 const status = (values: string[], defaultValue = values[0]) => select({ type: 'enum', options: values.map(value => ({ label: value, value })), defaultValue })
 const tenant = () => relationship({ ref: 'Tenant', many: false, access: { create: denyAll, update: denyAll } })
-const scopedAccess=(capability:string)=>({operation:{query:currentCapability(capability),create:denyAll,update:denyAll,delete:denyAll},filter:{query:currentTenantScope}})
+const scopedAccess=(capability:string)=>({operation:{query:currentReadCapability(capability),create:denyAll,update:denyAll,delete:denyAll},filter:{query:currentTenantScope}})
 const tenantAccess=scopedAccess('canManageSportsbook')
 
 export const Tenant = list({ access: { operation: { query: isSignedIn, create: denyAll, update: denyAll, delete: denyAll }, filter:{query:currentTenantItemScope} }, fields: { name: requiredText(), slug: text({ isIndexed: 'unique' }), status: status(['ACTIVE','SUSPENDED','CLOSED']), defaultTimezone: requiredText(), supportedLocales: json(), dataResidencyRegion: text(), ...trackingFields } })

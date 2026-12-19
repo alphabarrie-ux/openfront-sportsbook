@@ -21,6 +21,7 @@ export type Session = {
       canManageCompliance: boolean
       canManageAml: boolean
       canManageMarketing: boolean
+      canReadOperations: boolean
       canManageFinance: boolean
       canManageIntegrations: boolean
       canApproveSensitiveActions: boolean
@@ -55,6 +56,19 @@ export const currentCapability = (capability: string) => async (args: AccessArgs
   if (!isOperatorSessionAssured(args.session)) return false
   const user = await currentUser(args)
   return Boolean(user?.tenantId && user.role?.[capability])
+}
+
+// LionBet: areas that read-only oversight (canReadOperations, the Management preset) may read but never change.
+// AML (canManageAml) is deliberately absent: AML cases stay with the MLRO.
+export const OVERSIGHT_READABLE_CAPABILITIES = ['canManageFinance', 'canTrade', 'canManageRisk', 'canManageCompliance'] as const
+export const canReadWithOversight = (role: Record<string, unknown> | null | undefined, capability: string) =>
+  Boolean(role?.[capability] || (role?.canReadOperations && (OVERSIGHT_READABLE_CAPABILITIES as readonly string[]).includes(capability)))
+
+/** Read access: the capability itself, or read-only oversight for the areas listed above. Use only for queries. */
+export const currentReadCapability = (capability: string) => async (args: AccessArgs) => {
+  if (!isOperatorSessionAssured(args.session)) return false
+  const user = await currentUser(args)
+  return Boolean(user?.tenantId && canReadWithOversight(user.role, capability))
 }
 
 export const currentTenantId = async (args: AccessArgs) => {

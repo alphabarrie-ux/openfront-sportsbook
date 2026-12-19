@@ -58,3 +58,55 @@ test('every staff permission counts as a staff account, so holders can enrol in 
   for (const list of lists) for (const key of staffKeys) assert.ok(list.includes(key), `${key} must allow two-factor enrolment`)
   for (const preset of LIONBET_ROLE_PRESETS) assert.ok(Object.keys(preset.capabilities).some((key) => key !== 'canAccessDashboard' && lists[0].includes(key)), `${preset.name} preset can enrol in two-factor`)
 })
+
+test('Management has read-only oversight; no other preset does', () => {
+  assert.deepEqual(holders('canReadOperations'), ['Management'])
+})
+
+test('read-only oversight reads finance, trading, risk and compliance, never AML or anything else', async () => {
+  const { canReadWithOversight, OVERSIGHT_READABLE_CAPABILITIES } = await import('../../keystone/access')
+  assert.deepEqual([...OVERSIGHT_READABLE_CAPABILITIES], ['canManageFinance', 'canTrade', 'canManageRisk', 'canManageCompliance'])
+  const oversight = { canReadOperations: true }
+  for (const area of OVERSIGHT_READABLE_CAPABILITIES) assert.equal(canReadWithOversight(oversight, area), true, area)
+  for (const other of ['canManageAml', 'canManageMarketing', 'canManageIntegrations', 'canManageSportsbook', 'canManageRoles', 'canManagePeople'])
+    assert.equal(canReadWithOversight(oversight, other), false, `${other} must not be readable through oversight`)
+  assert.equal(canReadWithOversight({}, 'canManageFinance'), false)
+  assert.equal(canReadWithOversight({ canManageFinance: true }, 'canManageFinance'), true)
+})
+
+test('oversight only widens reads: model writes stay denied and screens hide actions without the area permission', () => {
+  for (const file of ['features/keystone/models/Sportsbook.ts', 'features/keystone/models/SportsbookFull.ts', 'features/keystone/models/SportsbookP0.ts']) {
+    const source = read(file).replace(/\s+/g, '')
+    assert.match(source, /scopedAccess=\(capability:string\)=>\(\{operation:\{query:currentReadCapability\(capability\),create:denyAll,update:denyAll,delete:denyAll\}/, file)
+  }
+  const finance = read('features/platform/finance/FinanceScreen.tsx')
+  assert.match(finance, /forms=\{canFinance \? forms :/)
+  const risk = read('features/platform/risk/RiskScreen.tsx')
+  assert.match(risk, /canRisk && activeProfile \? <MutationForm title="Add risk limit"/)
+  assert.match(risk, /\{canRisk \? <div className="grid gap-4 xl:grid-cols-2"><MutationForm compact title="Request correlation rule"/)
+  const trading = read('features/platform/trading/screens/TradingPageClient.tsx')
+  assert.match(trading, /\{data\.canAct \? <section aria-labelledby="trading-controls"/)
+  assert.match(read('features/platform/trading/TradingScreen.tsx'), /canAct: operator\.capabilities\.canTrade/)
+  const compliance = read('features/platform/compliance/ComplianceScreen.tsx')
+  for (const title of ['Decide verification', 'Process privacy request', 'Open verification case'])
+    assert.match(compliance, new RegExp(`\\{canCompliance && <MutationForm[^\\n]*title="${title}"`), title)
+  const customer = read('features/platform/customers/CustomerDetailScreen.tsx')
+  assert.match(customer, /pendingCases\.length > 0 && canCompliance/)
+  assert.match(customer, /\{canCompliance && <MutationForm title="Open verification case"/)
+})
+
+test('payments page: Finance, Compliance and IT can open it, and each section is limited to its own role', () => {
+  const page = read('features/platform/payments/PaymentsScreen.tsx')
+  assert.match(page, /getOperatorReadContext\('canManageCompliance','canManageFinance','canManageIntegrations'\)/)
+  assert.match(page, /can\.canManageCompliance\?<PaymentsControls kind="licence"\/>/)
+  assert.match(page, /can\.canManageIntegrations\?<PaymentsControls kind="provider"\/>/)
+  assert.match(page, /canSettle=\{manual&&canMarkWithdrawalPaid\(can\)\} canCheck=\{can\.canManageFinance&&/)
+  assert.match(page, /\{can\.canManageFinance\?<MutationForm title="Confirm cash received"/)
+  const nav = read('features/platform/lib/navigation.ts')
+  assert.match(nav, /href: '\/platform\/payments', capabilities: \['canManageCompliance', 'canManageFinance', 'canManageIntegrations', 'canReadOperations'\]/)
+  // Server actions keep their own checks, whatever the page shows.
+  const actions = read('features/platform/payments/actions/index.ts')
+  assert.match(actions, /saveOperatorLicence[\s\S]{0,200}getOperatorContext\('canManageCompliance'\)/)
+  assert.match(actions, /savePaymentProvider[\s\S]{0,200}getOperatorContext\('canManageIntegrations'\)/)
+  assert.match(actions, /settleOperatorWithdrawal[\s\S]{0,200}getOperatorContext\('canManageFinance'\)/)
+})

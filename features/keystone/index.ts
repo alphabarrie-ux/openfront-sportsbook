@@ -98,6 +98,7 @@ const { withAuth } = createAuth({
       canManageCompliance
       canManageAml
       canManageMarketing
+      canReadOperations
       canManageFinance
       canManageIntegrations
       canApproveSensitiveActions

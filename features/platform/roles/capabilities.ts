@@ -9,6 +9,7 @@ export const roleCapabilities = [
   { key: "canManageCompliance", label: "Compliance", definable: true },
   { key: "canManageAml", label: "AML (MLRO)", definable: true },
   { key: "canManageMarketing", label: "Marketing and promotions", definable: true },
+  { key: "canReadOperations", label: "Read-only oversight (finance, trading, risk, compliance; not AML)", definable: true },
   { key: "canManageFinance", label: "Finance", definable: true },
   { key: "canManageIntegrations", label: "Integrations", definable: true },
   { key: "canApproveSensitiveActions", label: "Approve sensitive actions", definable: true },

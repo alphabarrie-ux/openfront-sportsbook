@@ -2,7 +2,7 @@ import { OperatorShell, TenantRequired } from "../components/OperatorShell";
 import { ReadFailed } from "../components/ReadFailed";
 import { dateTime, displayTimeZone, localInputValue } from "../lib/format";
 import { searchFrom } from "../lib/graphql";
-import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
+import { getOperatorReadContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
 import { allowedParam, pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from "../lib/paging";
 import { getTradingBook } from "./actions";
 import { TradingPageClient } from "./screens/TradingPageClient";
@@ -16,7 +16,7 @@ export async function TradingScreen({ searchParams }: { searchParams?: PlatformS
   const page = pageFrom(params);
   const search = searchFrom(params);
   const status = allowedParam(params, "status", marketStatuses);
-  const operator = await getOperatorContext("canTrade");
+  const operator = await getOperatorReadContext("canTrade");
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Trading" title="Trading"><TenantRequired /></OperatorShell>;
   const formNow = new Date();
@@ -31,6 +31,7 @@ export async function TradingScreen({ searchParams }: { searchParams?: PlatformS
       rows: result.data.markets.map((market) => { const summary = summaries.get(market.id) ?? { selections: 0, priced: 0, latest: null }; return { id: market.id, eventName: market.event?.name || "Event not visible", definitionKey: market.definitionKey || "—", selections: `${summary.selections} total · ${summary.priced} priced`, latestPrice: summary.latest ? `${summary.latest.decimalOdds} · ${dateTime(summary.latest.receivedAt)}` : "No price received", status: market.status }; }),
       total: result.data.total, allMarkets: result.data.allMarkets, live: result.data.live, suspended: result.data.suspended, priceSnapshots: result.data.priceSnapshots, feedExceptions: result.data.feedExceptions, activeOverrides: result.data.activeOverrides,
       unpriced,
+      canAct: operator.capabilities.canTrade,
       overrideTargetOptions: result.data.overrideTargets.filter((market) => market.status === "OPEN" || market.status === "SUSPENDED").map((market) => ({ label: `${market.event?.name || "Event"} · ${market.definitionKey} · ${market.status}`, value: market.id })),
       overrideExpiresAt: localInputValue(new Date(formNow.getTime() + 3_600_000)), overrideZone: displayTimeZone(),
       eventOptions: [...new Map(result.data.overrideTargets.filter((market) => market.event?.id).map((market) => [market.event!.id as string, { label: `${market.event!.name || "Event"} · ${(market.event!.status || "").toLowerCase()}`, value: market.event!.id as string }])).values()],

@@ -3,7 +3,7 @@ import { MutationForm } from "../components/MutationForm";
 import { OperatorShell, TenantRequired } from "../components/OperatorShell";
 import { ReadFailed } from "../components/ReadFailed";
 import { statusText, dateTime, displayTimeZone, money, moneyTotals, journalTypeName } from "../lib/format";
-import { getOperatorContext, notFoundWhenForbidden } from "../lib/operator";
+import { getOperatorReadContext, notFoundWhenForbidden } from "../lib/operator";
 import { playerLabels, playerLabelText } from "../lib/players";
 import { pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from "../lib/paging";
 import { getFinanceOverview } from "./actions";
@@ -21,7 +21,7 @@ const journalIsBalanced = (sides: Map<string, { debit: bigint; credit: bigint }>
 export async function FinanceScreen({ searchParams }: { searchParams?: PlatformSearchParams } = {}) {
   const params = (await searchParams) ?? {};
   const paging = (key: string) => ({ page: pageFrom({ page: params[key] }), pageSize: PLATFORM_PAGE_SIZE });
-  const operator = await getOperatorContext("canManageFinance");
+  const operator = await getOperatorReadContext("canManageFinance");
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Finance" title="Finance"><TenantRequired /></OperatorShell>;
   const journals = paging("jpage"), payments = paging("ppage"), runs = paging("rpage");
@@ -46,7 +46,7 @@ export async function FinanceScreen({ searchParams }: { searchParams?: PlatformS
       <MutationForm title="Run ledger reconciliation" mutation={reconMutation} fields={[{ name: "type", label: "Control", type: "select", options: [{ label: "Journal balance", value: "JOURNAL_BALANCE" }, { label: "Daily close", value: "DAILY_CLOSE" }] }, { name: "windowFrom", label: `From (${displayTimeZone()})`, type: "datetime-local" }, { name: "windowTo", label: `To (${displayTimeZone()})`, type: "datetime-local", help: "No DST-gap times; repeated DST times need an offset" }]} submitLabel="Run reconciliation" successMessage="Reconciliation run completed." disabledReason={canFinance ? undefined : "Your role does not include finance capability."} /></div>;
   const unbalanced = journalRows.filter((row) => !row.balanced).length;
   const financeState = { tone: data.openReconItems || unbalanced ? "alert" as const : "ok" as const, meta: `${data.openReconItems} recon exceptions · ${unbalanced} unbalanced on page · ${data.paymentTotal} payments` };
-  return shell(<FinancePageClient forms={forms} data={{
+  return shell(<FinancePageClient forms={canFinance ? forms : <p className="text-sm text-muted-foreground">Read-only view. Finance controls are for Finance staff.</p>} data={{
     range: { from: range.from, to: range.to },
     metrics: {
       journalTotal: data.journalTotal,

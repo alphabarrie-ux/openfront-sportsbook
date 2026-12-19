@@ -1,10 +1,10 @@
 import { list as keystoneList } from '@keystone-6/core'
 import { denyAll } from '@keystone-6/core/access'
 import { integer, json, relationship, select, text, timestamp } from '@keystone-6/core/fields'
-import { currentCapability, currentTenantScope } from '../access'
+import { currentCapability, currentReadCapability, currentTenantScope } from '../access'
 import { trackingFields } from './trackingFields'
 const list=(config:any)=>keystoneList({...config,ui:{hideNavigation:true,hideCreate:true,hideDelete:true,...config.ui},graphql:{...config.graphql,maxTake:100}})
-const t=()=>text({validation:{isRequired:true}}); const rel=(ref:string)=>relationship({ref}); const tenant=()=>relationship({ref:'Tenant',access:{create:denyAll,update:denyAll}}); const st=(v:string[])=>select({type:'enum',options:v.map(value=>({label:value,value})),defaultValue:v[0]}); const scopedAccess=(capability:string)=>({operation:{query:currentCapability(capability),create:denyAll,update:denyAll,delete:denyAll},filter:{query:currentTenantScope}})
+const t=()=>text({validation:{isRequired:true}}); const rel=(ref:string)=>relationship({ref}); const tenant=()=>relationship({ref:'Tenant',access:{create:denyAll,update:denyAll}}); const st=(v:string[])=>select({type:'enum',options:v.map(value=>({label:value,value})),defaultValue:v[0]}); const scopedAccess=(capability:string)=>({operation:{query:currentReadCapability(capability),create:denyAll,update:denyAll,delete:denyAll},filter:{query:currentTenantScope}})
 const immutable=scopedAccess('canManageSportsbook')
 const f=(fields:Record<string,any>,access:any=immutable)=>list({access,fields:{tenant:tenant(),...fields,...trackingFields}})
 

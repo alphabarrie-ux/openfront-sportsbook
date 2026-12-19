@@ -10,7 +10,7 @@ const base = { canAccessDashboard: true }
 
 export const LIONBET_ROLE_PRESETS: RolePreset[] = [
   { name: 'Management', pmlFunction: 'Overall management', reason: 'PML: overall management. People, roles, sportsbook settings and onboarding; approves sensitive actions.',
-    capabilities: { ...base, canManageSportsbook: true, canManageOnboarding: true, canManagePeople: true, canManageRoles: true, canApproveSensitiveActions: true, canReadAudit: true } },
+    capabilities: { ...base, canReadOperations: true, canManageSportsbook: true, canManageOnboarding: true, canManagePeople: true, canManageRoles: true, canApproveSensitiveActions: true, canReadAudit: true } },
   { name: 'Finance', pmlFunction: 'Finance', reason: 'PML: finance. Ledger, payments and settlement finance.',
     capabilities: { ...base, canManageFinance: true, canReadAudit: true } },
   { name: 'Trading', pmlFunction: 'Trading / operations', reason: 'PML: trading and operations strategy. Prices, markets and risk.',

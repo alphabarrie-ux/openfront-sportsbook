@@ -3,7 +3,7 @@ import { ReadFailed } from "../components/ReadFailed";
 import { dateTime } from "../lib/format";
 import { searchFrom } from "../lib/graphql";
 import { accountNumber, referenceTail } from "@/features/sportsbook/domain/references";
-import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
+import { getOperatorReadContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
 import { allowedParam, pageFrom, PLATFORM_PAGE_SIZE, type PlatformSearchParams } from "../lib/paging";
 import { getCustomers } from "./actions";
 import { CustomersPageClient } from "./screens/CustomersPageClient";
@@ -16,7 +16,7 @@ export async function CustomersScreen({ searchParams }: { searchParams?: Platfor
   const page = pageFrom(params);
   const search = searchFrom(params);
   const kycStatus = allowedParam(params, "kyc", kycStatuses);
-  const operator = await getOperatorContext("canManageCompliance");
+  const operator = await getOperatorReadContext("canManageCompliance");
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Customers" title="Customers"><TenantRequired /></OperatorShell>;
   const tail = referenceTail(search, "ACC");

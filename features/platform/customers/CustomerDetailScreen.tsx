@@ -5,14 +5,14 @@ import { Mono, PillLink, StatusDot, Track } from "../components/kit";
 import { OperatorShell, TenantRequired } from "../components/OperatorShell";
 import { DetailGrid, RecordList, StatusBadge, statusDotTone, WorkflowNote } from "../components/WorkflowUI";
 import { checkReasonText, dateTime, deviceName, evidenceText, money, verificationTypeText, windowState } from "../lib/format";
-import { getOperatorContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
+import { getOperatorReadContext, notFoundWhenForbidden, platformPrisma as prisma } from "../lib/operator";
 
 const openVerification = `mutation OpenVerification($playerId:ID!,$type:String!,$evidenceReference:String!){openVerificationCase(playerId:$playerId,type:$type,evidenceReference:$evidenceReference)}`;
 const decideVerification = `mutation DecideVerification($caseId:ID!,$decision:String!,$reason:String!){decideVerificationCase(caseId:$caseId,decision:$decision,reason:$reason)}`;
 const amlMutation = `mutation AML($playerId:ID!,$status:String!,$riskBand:String!,$reason:String!){reviewAMLCase(playerId:$playerId,status:$status,riskBand:$riskBand,reason:$reason)}`;
 
 export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
-  const operator = await getOperatorContext("canManageCompliance");
+  const operator = await getOperatorReadContext("canManageCompliance");
   if (!operator) await notFoundWhenForbidden();
   if (!operator) return <OperatorShell active="Customers" detail title="Customer"><TenantRequired /></OperatorShell>;
   const player = await prisma.player.findFirst({ where: { id: playerId, tenantId: operator.tenantId }, include: { brand: true, from_CustomerCredential_player: { select: { emailMasked: true }, orderBy: { createdAt: "asc" }, take: 1 }, from_VerificationCase_player: { orderBy: { createdAt: "desc" }, take: 100 }, from_AMLCase_player: { where: operator.capabilities.canManageAml ? {} : { id: { in: [] } }, orderBy: { createdAt: "desc" }, take: 50 }, from_GeoSession_player: { orderBy: { createdAt: "desc" }, take: 20, include: { from_GeoCheck_geoSession: { orderBy: { checkedAt: "desc" }, take: 1 } } }, from_AccountRestriction_player: { orderBy: { createdAt: "desc" }, take: 50 }, _count: { select: { from_Wager_player: true, from_PaymentIntent_player: true } } } });
@@ -102,9 +102,9 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
 
     <section className="min-w-0 space-y-3">
       <h2 className="text-sm font-semibold">Pending decisions<span className="ml-2 tabular-nums text-xs font-normal  text-muted-foreground">{pendingCases.length}</span></h2>
-      {pendingCases.length
+      {pendingCases.length > 0 && canCompliance
         ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{pendingCases.map((item: any) => <MutationForm key={item.id} compact title={`${verificationTypeText(item.type)} check · opened ${dateTime(item.createdAt)}`} requireReview mutation={decideVerification} fields={[{ name: "caseId", label: "Case", type: "hidden", defaultValue: item.id }, { name: "decision", label: "Decision", type: "select", options: [{ label: "Approve", value: "APPROVED" }, { label: "Reject", value: "REJECTED" }] }, { name: "reason", label: "Decision reason" }]} submitLabel="Record decision" successMessage="Verification decision recorded." disabledReason={disabledReason} />)}</div>
-        : <WorkflowNote title="No pending verification" />}
+        : <WorkflowNote title={pendingCases.length ? "Read-only: decisions are for Compliance staff" : "No pending verification"} />}
     </section>
 
     <div className="grid gap-4 xl:grid-cols-2">
@@ -253,7 +253,7 @@ export async function CustomerDetailScreen({ playerId }: { playerId: string }) {
     />
 
     <div className="grid gap-4 xl:grid-cols-2">
-      <MutationForm title="Open verification case" mutation={openVerification} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "type", label: "Case type", type: "select", options: ["KYC", "AGE", "ADDRESS"].map((value) => ({ label: value, value })) }, { name: "evidenceReference", label: "Restricted evidence reference", placeholder: "vault://case/reference" }]} submitLabel="Open verification" successMessage="Verification case opened." disabledReason={disabledReason} />
+      {canCompliance && <MutationForm title="Open verification case" mutation={openVerification} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "type", label: "Case type", type: "select", options: ["KYC", "AGE", "ADDRESS"].map((value) => ({ label: value, value })) }, { name: "evidenceReference", label: "Restricted evidence reference", placeholder: "vault://case/reference" }]} submitLabel="Open verification" successMessage="Verification case opened." disabledReason={disabledReason} />}
       {operator.capabilities.canManageAml && <MutationForm title="Update AML case" requireReview mutation={amlMutation} fields={[{ name: "playerId", label: "Player", type: "hidden", defaultValue: player.id }, { name: "status", label: "Case state", type: "select", options: ["OPEN", "REVIEW", "CLOSED"].map((value) => ({ label: value, value })) }, { name: "riskBand", label: "Risk band", type: "select", defaultValue: player.riskBand, options: ["LOW", "MEDIUM", "HIGH"].map((value) => ({ label: value, value })) }, { name: "reason", label: "Restricted review note", type: "textarea" }]} submitLabel="Save AML review" successMessage="AML case updated." disabledReason={disabledReason} />}
     </div>
   </OperatorShell>;

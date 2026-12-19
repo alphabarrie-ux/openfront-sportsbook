@@ -12,6 +12,7 @@ export type OperatorCapabilities = {
   canManageCompliance: boolean;
   canManageAml: boolean;
   canManageMarketing: boolean;
+  canReadOperations: boolean;
   canManageFinance: boolean;
   canManageIntegrations: boolean;
   canApproveSensitiveActions: boolean;
@@ -35,6 +36,7 @@ const capabilityKeys: (keyof OperatorCapabilities)[] = [
   "canManageCompliance",
   "canManageAml",
   "canManageMarketing",
+  "canReadOperations",
   "canManageFinance",
   "canManageIntegrations",
   "canApproveSensitiveActions",
@@ -82,6 +84,7 @@ export async function getOperatorSession() {
             canManageCompliance
             canManageAml
             canManageMarketing
+            canReadOperations
             canManageFinance
             canManageIntegrations
             canReadAudit
@@ -152,6 +155,19 @@ async function loadDisplayContext(tenantId: string) {
 }
 
 /** A signed-in, MFA-assured operator whose role lacks the page's capability gets a 404, not a 200 gate page. */
+/**
+ * LionBet: page access for staff who hold ANY of the given capabilities, or read-only oversight
+ * (canReadOperations) for finance, trading, risk and compliance areas. Never grants AML.
+ * Pages must still show each action only to holders of the capability that action needs.
+ */
+export async function getOperatorReadContext(...anyOf: Array<keyof OperatorCapabilities>): Promise<OperatorContext | null> {
+  const operator = await getOperatorContext();
+  if (!operator) return null;
+  const oversightAreas: Array<keyof OperatorCapabilities> = ["canManageFinance", "canTrade", "canManageRisk", "canManageCompliance"];
+  const allowed = anyOf.some((key) => operator.capabilities[key]) || (operator.capabilities.canReadOperations && anyOf.some((key) => oversightAreas.includes(key)));
+  return allowed ? operator : null;
+}
+
 export async function notFoundWhenForbidden() {
   if ((await getOperatorAccessState()).kind === "forbidden") notFound();
 }

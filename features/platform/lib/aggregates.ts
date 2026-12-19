@@ -7,8 +7,11 @@ import { platformPrisma as prisma, type OperatorContext } from "./operator";
  * the operator context the screen obtained from getOperatorContext and scopes by its tenant.
  * Sums are done in SQL NUMERIC and returned as text, then parsed as BigInt — never through Number.
  */
+// Read-only aggregates: the capability itself, or LionBet read-only oversight for finance, trading, risk and compliance.
+const OVERSIGHT_AREAS: Array<keyof OperatorContext["capabilities"]> = ["canManageFinance", "canTrade", "canManageRisk", "canManageCompliance"];
 function requireCapability(operator: OperatorContext, capability: keyof OperatorContext["capabilities"]) {
-  if (!operator.capabilities[capability]) throw new Error("FORBIDDEN_AGGREGATE");
+  const oversight = operator.capabilities.canReadOperations && OVERSIGHT_AREAS.includes(capability);
+  if (!operator.capabilities[capability] && !oversight) throw new Error("FORBIDDEN_AGGREGATE");
   return operator.tenantId;
 }
 

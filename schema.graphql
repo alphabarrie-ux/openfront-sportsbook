@@ -258,6 +258,7 @@ type Role {
   canManageCompliance: Boolean
   canManageAml: Boolean
   canManageMarketing: Boolean
+  canReadOperations: Boolean
   canManageFinance: Boolean
   canManageIntegrations: Boolean
   canApproveSensitiveActions: Boolean
@@ -291,6 +292,7 @@ input RoleWhereInput {
   canManageCompliance: BooleanFilter
   canManageAml: BooleanFilter
   canManageMarketing: BooleanFilter
+  canReadOperations: BooleanFilter
   canManageFinance: BooleanFilter
   canManageIntegrations: BooleanFilter
   canApproveSensitiveActions: BooleanFilter
@@ -321,6 +323,7 @@ input RoleOrderByInput {
   canManageCompliance: OrderDirection
   canManageAml: OrderDirection
   canManageMarketing: OrderDirection
+  canReadOperations: OrderDirection
   canManageFinance: OrderDirection
   canManageIntegrations: OrderDirection
   canApproveSensitiveActions: OrderDirection
@@ -344,6 +347,7 @@ input RoleUpdateInput {
   canManageCompliance: Boolean
   canManageAml: Boolean
   canManageMarketing: Boolean
+  canReadOperations: Boolean
   canManageFinance: Boolean
   canManageIntegrations: Boolean
   canApproveSensitiveActions: Boolean
@@ -380,6 +384,7 @@ input RoleCreateInput {
   canManageCompliance: Boolean
   canManageAml: Boolean
   canManageMarketing: Boolean
+  canReadOperations: Boolean
   canManageFinance: Boolean
   canManageIntegrations: Boolean
   canApproveSensitiveActions: Boolean
