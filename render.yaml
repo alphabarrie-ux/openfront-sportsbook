@@ -1,0 +1,90 @@
+# LionBet on Render (Blueprint). Creates the web app and its PostgreSQL database in Frankfurt (EU, for UK GDPR).
+#
+# Pre-launch: PREVIEW_PASSWORD keeps the whole site behind a team password with a public "coming soon" page.
+# Do not remove it until LionBet holds its Gambling Commission operating licence and the launch checklist is done.
+#
+# Secrets marked `generateValue: true` are created by Render on first deploy. Those marked `sync: false` are asked
+# for once, when the Blueprint is first created; change them later under the service's Environment tab.
+
+services:
+  - type: web
+    name: lionbet
+    runtime: node
+    repo: https://github.com/alphabarrie-ux/openfront-sportsbook
+    branch: lionbet/dev
+    region: frankfurt
+    plan: 1c-2g
+    buildCommand: npm ci && npm run build
+    # Applies new database migrations before each release goes live (needs a paid plan).
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    domains:
+      - lionbet.uk
+      - www.lionbet.uk
+    # Audit anchors (tamper evidence for the audit log) must survive restarts and deploys.
+    disk:
+      name: lionbet-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lionbet-db
+          property: connectionString
+      - key: PUBLIC_APP_URL
+        value: https://lionbet.uk
+      - key: APP_URL
+        value: https://lionbet.uk
+      - key: SMTP_STORE_LINK
+        value: https://lionbet.uk
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AUDIT_ANCHOR_DIR
+        value: /var/data/audit-anchor
+      # Separate random keys (Render generates each once and keeps it).
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PII_ENCRYPTION_KEY
+        generateValue: true
+      - key: CUSTOMER_IDENTITY_SECRET
+        generateValue: true
+      - key: AUDIT_ANCHOR_SECRET
+        generateValue: true
+      - key: PROVIDER_WEBHOOK_SECRET
+        generateValue: true
+      - key: OUTBOUND_WEBHOOK_SECRET
+        generateValue: true
+      - key: METRICS_BEARER_TOKEN
+        generateValue: true
+      # Team preview password (pre-launch lock). Choose a long one and share it only with the team.
+      - key: PREVIEW_PASSWORD
+        sync: false
+      # Email for staff invitations and password resets (e.g. a transactional email provider's SMTP details).
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Not set on purpose before launch: STRIPE_*, AUTHORIZENET_* (real-money lock allows test keys only),
+      # THE_ODDS_API_KEY (add when the odds feed is contracted), PUBLIC_SIGNUPS_ALLOWED (staff are admitted, not signed up).
+
+databases:
+  - name: lionbet-db
+    databaseName: lionbet
+    user: lionbet
+    region: frankfurt
+    plan: 0.5c-1g
+    postgresMajorVersion: "16"
+    # Only Render services can reach the database: no public internet access.
+    ipAllowList: []
