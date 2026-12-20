@@ -37,7 +37,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AdminMeta } from '../hooks/useAdminMeta'
 import { Home, Database, ChevronRight, Package } from 'lucide-react'
-import { Logo, LogoIcon } from '@/features/dashboard/components/Logo'
+import { Logo } from '@/features/dashboard/components/Logo'
+import { LionMark } from '@/features/dashboard/components/LionMark'
 import { UserProfileClient } from './UserProfileClient'
 import { OnboardingCards } from '@/features/platform/onboarding/components/OnboardingCards'
 import { dismissOnboarding } from '@/features/platform/onboarding/actions/onboarding'
@@ -130,7 +131,7 @@ export function Sidebar({ adminMeta, user, onOpenDialog, brand }: SidebarProps) 
         </SidebarMenuButton>
         <SidebarMenuButton asChild>
           <div className="hidden group-has-[[data-collapsible=icon]]/sidebar-wrapper:block">
-            <LogoIcon className="size-5 text-rose-600" color="#e11d48" suffix="-full-header" />
+            <LionMark className="size-6" />
           </div>
         </SidebarMenuButton>
       </SidebarHeader>
@@ -365,8 +366,8 @@ export function Sidebar({ adminMeta, user, onOpenDialog, brand }: SidebarProps) 
           <OnboardingCards
             steps={[{
               href: '#onboarding',
-              title: 'Welcome to Openfront Sportsbook',
-              description: 'Your sportsbook is empty. Set up the operator tenant, brand, jurisdictions and provider integrations.',
+              title: 'Welcome to LionBet',
+              description: 'Nothing is set up yet. Set up the operator, brand, jurisdictions and provider connections.',
             }]}
             onboardingStatus={user?.onboardingStatus}
             userRole={user?.role}

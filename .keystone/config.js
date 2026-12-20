@@ -71,7 +71,7 @@ async function currentUser({ session, context }) {
   if (!session?.itemId || !context?.prisma) return null;
   return context.prisma.user.findUnique({ where: { id: session.itemId }, include: { role: true } });
 }
-var isOperatorSessionAssured, currentOperatorPermission, currentCapability, currentTenantId, currentTenantScope, currentTenantItemScope, assuredPermission, permissions, rules;
+var isOperatorSessionAssured, currentOperatorPermission, currentCapability, OVERSIGHT_READABLE_CAPABILITIES, canReadWithOversight, currentReadCapability, currentTenantId, currentTenantScope, currentTenantItemScope, assuredPermission, permissions, rules;
 var init_access = __esm({
   "features/keystone/access.ts"() {
     "use strict";
@@ -86,6 +86,13 @@ var init_access = __esm({
       if (!isOperatorSessionAssured(args.session)) return false;
       const user = await currentUser(args);
       return Boolean(user?.tenantId && user.role?.[capability]);
+    };
+    OVERSIGHT_READABLE_CAPABILITIES = ["canManageFinance", "canTrade", "canManageRisk", "canManageCompliance"];
+    canReadWithOversight = (role, capability) => Boolean(role?.[capability] || role?.canReadOperations && OVERSIGHT_READABLE_CAPABILITIES.includes(capability));
+    currentReadCapability = (capability) => async (args) => {
+      if (!isOperatorSessionAssured(args.session)) return false;
+      const user = await currentUser(args);
+      return Boolean(user?.tenantId && canReadWithOversight(user.role, capability));
     };
     currentTenantId = async (args) => {
       const user = await currentUser(args);
@@ -107,6 +114,8 @@ var init_access = __esm({
       canTrade: assuredPermission("canTrade"),
       canManageRisk: assuredPermission("canManageRisk"),
       canManageCompliance: assuredPermission("canManageCompliance"),
+      canManageAml: assuredPermission("canManageAml"),
+      canManageMarketing: assuredPermission("canManageMarketing"),
       canManageFinance: assuredPermission("canManageFinance"),
       canManageIntegrations: assuredPermission("canManageIntegrations"),
       canApproveSensitiveActions: assuredPermission("canApproveSensitiveActions"),
@@ -225,6 +234,7 @@ var init_User = __esm({
         }),
         tenant: (0, import_fields2.relationship)({
           ref: "Tenant",
+          label: "Operator",
           access: userOwnershipAccess
         }),
         ...trackingFields,
@@ -288,6 +298,11 @@ var init_Role = __esm({
         canTrade: (0, import_fields3.checkbox)({ defaultValue: false }),
         canManageRisk: (0, import_fields3.checkbox)({ defaultValue: false }),
         canManageCompliance: (0, import_fields3.checkbox)({ defaultValue: false }),
+        // LionBet: AML (MLRO and deputies) and marketing are separate PML functions.
+        canManageAml: (0, import_fields3.checkbox)({ defaultValue: false }),
+        canManageMarketing: (0, import_fields3.checkbox)({ defaultValue: false }),
+        // LionBet: read-only oversight of finance, trading, risk, compliance, customers and payments (never AML).
+        canReadOperations: (0, import_fields3.checkbox)({ defaultValue: false }),
         canManageFinance: (0, import_fields3.checkbox)({ defaultValue: false }),
         canManageIntegrations: (0, import_fields3.checkbox)({ defaultValue: false }),
         canApproveSensitiveActions: (0, import_fields3.checkbox)({ defaultValue: false }),
@@ -469,7 +484,7 @@ var init_Sportsbook = __esm({
     requiredText = () => (0, import_fields4.text)({ validation: { isRequired: true } });
     status = (values, defaultValue = values[0]) => (0, import_fields4.select)({ type: "enum", options: values.map((value) => ({ label: value, value })), defaultValue });
     tenant = () => (0, import_fields4.relationship)({ ref: "Tenant", many: false, access: { create: import_access5.denyAll, update: import_access5.denyAll } });
-    scopedAccess = (capability) => ({ operation: { query: currentCapability(capability), create: import_access5.denyAll, update: import_access5.denyAll, delete: import_access5.denyAll }, filter: { query: currentTenantScope } });
+    scopedAccess = (capability) => ({ operation: { query: currentReadCapability(capability), create: import_access5.denyAll, update: import_access5.denyAll, delete: import_access5.denyAll }, filter: { query: currentTenantScope } });
     tenantAccess = scopedAccess("canManageSportsbook");
     Tenant = list3({ access: { operation: { query: isSignedIn, create: import_access5.denyAll, update: import_access5.denyAll, delete: import_access5.denyAll }, filter: { query: currentTenantItemScope } }, fields: { name: requiredText(), slug: (0, import_fields4.text)({ isIndexed: "unique" }), status: status(["ACTIVE", "SUSPENDED", "CLOSED"]), defaultTimezone: requiredText(), supportedLocales: (0, import_fields4.json)(), dataResidencyRegion: (0, import_fields4.text)(), ...trackingFields } });
     Brand = list3({ access: tenantAccess, fields: { tenant: tenant(), name: requiredText(), domain: requiredText(), defaultLocale: requiredText(), defaultTimezone: (0, import_fields4.text)(), supportedLocales: (0, import_fields4.json)(), designTokens: (0, import_fields4.json)(), termsReference: (0, import_fields4.text)(), logoIcon: (0, import_fields4.text)({ defaultValue: DEFAULT_STORE_LOGO_ICON, hooks: { resolveInput: ({ resolvedData, fieldKey }) => {
@@ -491,7 +506,7 @@ var init_Sportsbook = __esm({
     SelfExclusion = list3({ access: scopedAccess("canManageCompliance"), fields: { tenant: tenant(), player: (0, import_fields4.relationship)({ ref: "Player" }), scope: requiredText(), startsAt: (0, import_fields4.timestamp)({ validation: { isRequired: true } }), endsAt: (0, import_fields4.timestamp)(), status: status(["ACTIVE", "EXPIRED", "REVOKED"]), source: requiredText(), ...trackingFields } });
     Sport = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), key: requiredText(), name: requiredText(), active: (0, import_fields4.checkbox)({ defaultValue: true }), ...trackingFields } });
     Competition = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), sport: (0, import_fields4.relationship)({ ref: "Sport" }), region: (0, import_fields4.relationship)({ ref: "Region" }), key: requiredText(), name: requiredText(), timezone: (0, import_fields4.text)(), status: status(["ACTIVE", "INACTIVE"]), ...trackingFields } });
-    Event = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), competition: (0, import_fields4.relationship)({ ref: "Competition" }), season: (0, import_fields4.relationship)({ ref: "Season" }), stage: (0, import_fields4.relationship)({ ref: "CompetitionStage" }), venue: (0, import_fields4.relationship)({ ref: "Venue" }), externalKey: requiredText(), name: requiredText(), startAt: (0, import_fields4.timestamp)({ validation: { isRequired: true } }), status: status(["SCHEDULED", "LIVE", "ENDED", "CANCELLED", "SUSPENDED"]), livePhase: (0, import_fields4.text)(), clockSeconds: (0, import_fields4.integer)(), officialResultStatus: status(["NONE", "PROVISIONAL", "APPROVED", "DISPUTED"]), version: (0, import_fields4.integer)({ defaultValue: 1 }), ...trackingFields } });
+    Event = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), competition: (0, import_fields4.relationship)({ ref: "Competition" }), season: (0, import_fields4.relationship)({ ref: "Season" }), stage: (0, import_fields4.relationship)({ ref: "CompetitionStage" }), venue: (0, import_fields4.relationship)({ ref: "Venue" }), externalKey: requiredText(), name: requiredText(), startAt: (0, import_fields4.timestamp)({ validation: { isRequired: true } }), status: status(["SCHEDULED", "LIVE", "ENDED", "CANCELLED", "SUSPENDED"]), livePhase: (0, import_fields4.text)(), clockSeconds: (0, import_fields4.integer)(), officialResultStatus: status(["NONE", "PROVISIONAL", "APPROVED", "DISPUTED"]), version: (0, import_fields4.integer)({ defaultValue: 1 }), hiddenAt: (0, import_fields4.timestamp)({ access: { create: import_access5.denyAll, update: import_access5.denyAll } }), hiddenReason: (0, import_fields4.text)({ access: { create: import_access5.denyAll, update: import_access5.denyAll } }), ...trackingFields } });
     Market = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), event: (0, import_fields4.relationship)({ ref: "Event" }), definition: (0, import_fields4.relationship)({ ref: "MarketDefinition" }), definitionKey: requiredText(), parameters: (0, import_fields4.json)(), tradingMode: status(["PREMATCH", "LIVE"]), line: (0, import_fields4.text)(), marginBasisPoints: (0, import_fields4.integer)(), cashOutEnabled: (0, import_fields4.checkbox)({ defaultValue: false }), status: status(["OPEN", "SUSPENDED", "CLOSED", "GRADED"]), version: (0, import_fields4.integer)({ defaultValue: 1 }), ...trackingFields } });
     Selection = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), market: (0, import_fields4.relationship)({ ref: "Market" }), key: requiredText(), label: requiredText(), status: status(["OPEN", "SUSPENDED", "CLOSED"]), ...trackingFields } });
     PriceSnapshot = list3({ access: scopedAccess("canTrade"), fields: { tenant: tenant(), selection: (0, import_fields4.relationship)({ ref: "Selection" }), providerConnection: (0, import_fields4.relationship)({ ref: "ProviderConnection" }), decimalOdds: requiredText(), line: (0, import_fields4.text)(), sequence: requiredText(), effectiveAt: (0, import_fields4.timestamp)({ validation: { isRequired: true } }), receivedAt: (0, import_fields4.timestamp)({ validation: { isRequired: true } }), rawEnvelope: (0, import_fields4.relationship)({ ref: "RawEnvelope" }), status: status(["OPEN", "SUSPENDED"]), ...trackingFields } });
@@ -572,7 +587,7 @@ var init_SportsbookP0 = __esm({
     rel = (ref2) => (0, import_fields5.relationship)({ ref: ref2 });
     tenant2 = () => (0, import_fields5.relationship)({ ref: "Tenant", access: { create: import_access7.denyAll, update: import_access7.denyAll } });
     st = (v) => (0, import_fields5.select)({ type: "enum", options: v.map((value) => ({ label: value, value })), defaultValue: v[0] });
-    scopedAccess2 = (capability) => ({ operation: { query: currentCapability(capability), create: import_access7.denyAll, update: import_access7.denyAll, delete: import_access7.denyAll }, filter: { query: currentTenantScope } });
+    scopedAccess2 = (capability) => ({ operation: { query: currentReadCapability(capability), create: import_access7.denyAll, update: import_access7.denyAll, delete: import_access7.denyAll }, filter: { query: currentTenantScope } });
     immutable = scopedAccess2("canManageSportsbook");
     f = (fields, access = immutable) => list4({ access, fields: { tenant: tenant2(), ...fields, ...trackingFields } });
     Team = f({ name: t(), status: st(["ACTIVE", "INACTIVE"]), members: (0, import_fields5.relationship)({ ref: "User", many: true }) }, scopedAccess2("canManageRoles"));
@@ -582,7 +597,7 @@ var init_SportsbookP0 = __esm({
     PlayerIdentity = f({ player: rel("Player"), encryptedPayload: t(), tokenizedIdentifiers: (0, import_fields5.json)(), encryptionKeyRef: t(), classification: st(["RESTRICTED_PII"]) }, scopedAccess2("canManageCompliance"));
     VerificationCase = f({ player: rel("Player"), providerConnection: rel("ProviderConnection"), type: st(["KYC", "AGE", "ADDRESS"]), status: st(["PENDING", "APPROVED", "REJECTED", "EXPIRED"]), evidenceReference: (0, import_fields5.text)(), expiresAt: (0, import_fields5.timestamp)() }, scopedAccess2("canManageCompliance"));
     VerificationCheck = f({ verificationCase: rel("VerificationCase"), attempt: (0, import_fields5.integer)(), decision: st(["PENDING", "PASS", "FAIL", "REVIEW"]), reasonCode: (0, import_fields5.text)(), rawEnvelope: rel("RawEnvelope") }, scopedAccess2("canManageCompliance"));
-    AMLCase = f({ player: rel("Player"), status: st(["OPEN", "REVIEW", "CLOSED"]), riskBand: st(["LOW", "MEDIUM", "HIGH"]), restrictedEvidence: (0, import_fields5.json)(), ownerId: (0, import_fields5.text)() }, scopedAccess2("canManageCompliance"));
+    AMLCase = list4({ access: scopedAccess2("canManageAml"), ui: { label: "AML cases", singular: "AML case", plural: "AML cases" }, fields: { tenant: tenant2(), player: rel("Player"), status: st(["OPEN", "REVIEW", "CLOSED"]), riskBand: st(["LOW", "MEDIUM", "HIGH"]), restrictedEvidence: (0, import_fields5.json)(), ownerId: (0, import_fields5.text)(), ...trackingFields } });
     GeoSession = f({ player: rel("Player"), sessionKey: t(), status: st(["ACTIVE", "EXPIRED", "REVOKED"]), expiresAt: (0, import_fields5.timestamp)() }, scopedAccess2("canManageCompliance"));
     GeoCheck = f({ geoSession: rel("GeoSession"), providerConnection: rel("ProviderConnection"), decision: st(["ALLOW", "DENY", "UNKNOWN"]), reasonCode: (0, import_fields5.text)(), coarseEvidence: (0, import_fields5.json)(), checkedAt: (0, import_fields5.timestamp)() }, scopedAccess2("canManageCompliance"));
     AccountRestriction = f({ player: rel("Player"), capability: t(), reasonCode: t(), startsAt: (0, import_fields5.timestamp)(), endsAt: (0, import_fields5.timestamp)(), status: st(["ACTIVE", "EXPIRED", "REVOKED"]) }, scopedAccess2("canManageCompliance"));
@@ -816,7 +831,7 @@ var init_SportsbookFull = __esm({
     optionalRelation = (ref2) => (0, import_fields7.relationship)({ ref: ref2, many: false });
     tenant3 = () => (0, import_fields7.relationship)({ ref: "Tenant", many: false, validation: { isRequired: true }, access: { create: import_access10.denyAll, update: import_access10.denyAll } });
     status2 = (values, defaultValue = values[0]) => (0, import_fields7.select)({ type: "enum", options: values.map((value) => ({ label: value, value })), defaultValue });
-    scopedAccess3 = (capability) => ({ operation: { query: currentCapability(capability), create: import_access10.denyAll, update: import_access10.denyAll, delete: import_access10.denyAll }, filter: { query: currentTenantScope } });
+    scopedAccess3 = (capability) => ({ operation: { query: currentReadCapability(capability), create: import_access10.denyAll, update: import_access10.denyAll, delete: import_access10.denyAll }, filter: { query: currentTenantScope } });
     scoped = (capability, fields) => list6({ access: scopedAccess3(capability), fields: { tenant: tenant3(), ...fields, ...trackingFields } });
     internal = (fields) => list6({ access: { operation: { query: import_access10.denyAll, create: import_access10.denyAll, update: import_access10.denyAll, delete: import_access10.denyAll } }, graphql: { omit: true }, ui: { isHidden: true }, fields: { ...fields, ...trackingFields } });
     LegalEntity = scoped("canManageSportsbook", {
@@ -942,7 +957,7 @@ var init_SportsbookFull = __esm({
     CustomerRecoveryToken = internal({ tenant: relation("Tenant"), player: relation("Player"), tokenDigest: (0, import_fields7.text)({ validation: { isRequired: true }, isIndexed: "unique" }), purpose: status2(["VERIFY_EMAIL", "RESET_PASSWORD", "RECOVER_ACCOUNT"]), expiresAt: requiredTime(), consumedAt: (0, import_fields7.timestamp)(), attempts: (0, import_fields7.integer)({ defaultValue: 0 }) });
     CustomerFavorite = internal({ tenant: relation("Tenant"), player: relation("Player"), targetType: status2(["SPORT", "COMPETITION", "EVENT", "COMPETITOR"]), targetId: requiredText3(), createdByDevice: optionalText() });
     CustomerPrivacyRequest = scoped("canManageCompliance", { player: relation("Player"), type: status2(["ACCESS", "EXPORT", "CORRECT", "DELETE", "RESTRICT", "PORTABILITY"]), status: status2(["OPEN", "VERIFYING", "IN_PROGRESS", "COMPLETED", "DENIED"]), requestedAt: requiredTime(), dueAt: requiredTime(), completedAt: (0, import_fields7.timestamp)(), identityEvidenceHash: requiredText3(), artifactReference: optionalText(), decisionReason: optionalText() });
-    ScreeningHit = scoped("canManageCompliance", { amlCase: relation("AMLCase"), providerConnection: relation("ProviderConnection"), screeningType: status2(["SANCTIONS", "PEP", "ADVERSE_MEDIA", "SOURCE_OF_FUNDS"]), matchToken: requiredText3(), status: status2(["POTENTIAL", "REVIEW", "CONFIRMED", "CLEARED", "FALSE_POSITIVE"]), dispositionReason: optionalText(), evidenceReference: requiredText3(), screenedAt: requiredTime(), resolvedAt: (0, import_fields7.timestamp)(), ownerId: optionalText() });
+    ScreeningHit = scoped("canManageAml", { amlCase: relation("AMLCase"), providerConnection: relation("ProviderConnection"), screeningType: status2(["SANCTIONS", "PEP", "ADVERSE_MEDIA", "SOURCE_OF_FUNDS"]), matchToken: requiredText3(), status: status2(["POTENTIAL", "REVIEW", "CONFIRMED", "CLEARED", "FALSE_POSITIVE"]), dispositionReason: optionalText(), evidenceReference: requiredText3(), screenedAt: requiredTime(), resolvedAt: (0, import_fields7.timestamp)(), ownerId: optionalText() });
     AffordabilityAssessment = scoped("canManageCompliance", { player: relation("Player"), source: requiredText3(), riskBand: status2(["LOW", "MEDIUM", "HIGH", "PROHIBITED"]), evidenceReference: requiredText3(), assessedAt: requiredTime(), expiresAt: requiredTime(), decision: status2(["ALLOW", "RESTRICT", "REVIEW"]), reasonCode: requiredText3() });
     AccountClosure = scoped("canManageCompliance", { player: relation("Player"), requestedBy: requiredText3(), reasonCode: requiredText3(), requestedAt: requiredTime(), coolingEndsAt: (0, import_fields7.timestamp)(), status: status2(["REQUESTED", "REVIEW", "BLOCKED_FUNDS", "CLOSED", "CANCELLED"]), completedAt: (0, import_fields7.timestamp)(), evidenceHash: requiredText3() });
     SupportCase = scoped("canManageCompliance", { player: relation("Player"), wager: optionalRelation("Wager"), paymentIntent: optionalRelation("PaymentIntent"), dispute: optionalRelation("Dispute"), category: status2(["ACCOUNT", "WAGER", "PAYMENT", "RESPONSIBLE_GAMING", "PRIVACY", "TECHNICAL"]), priority: status2(["LOW", "NORMAL", "HIGH", "URGENT"]), status: status2(["OPEN", "TRIAGED", "WAITING_CUSTOMER", "WAITING_OPERATOR", "RESOLVED", "CLOSED"]), subject: requiredText3(), ownerId: optionalText(), openedAt: requiredTime(), resolvedAt: (0, import_fields7.timestamp)(), slaDueAt: requiredTime() });
@@ -963,6 +978,309 @@ var init_SportsbookFull = __esm({
   }
 });
 
+// features/keystone/mcp-oauth/core.ts
+function secret() {
+  const value = process.env.SESSION_SECRET;
+  if (!value || value.length < 32) throw new Error("SESSION_SECRET must be at least 32 characters long");
+  return value;
+}
+function randomToken(prefix, bytes = 32) {
+  return `${prefix}${import_node_crypto2.default.randomBytes(bytes).toString("base64url")}`;
+}
+function digestToken(token, purpose = "mcp-oauth-token") {
+  return import_node_crypto2.default.createHmac("sha256", secret()).update(`${purpose}\0${token}`, "utf8").digest("hex");
+}
+function bearerToken(header) {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== "string") return null;
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(value);
+  return match ? match[1] : null;
+}
+function isMcpAccessToken(token) {
+  return typeof token === "string" && token.startsWith(MCP_ACCESS_PREFIX) && token.length > MCP_ACCESS_PREFIX.length;
+}
+function storedScopes(value) {
+  return Array.isArray(value) ? MCP_SCOPES.filter((scope) => value.includes(scope)) : [];
+}
+var import_node_crypto2, MCP_SCOPES, MCP_ACCESS_PREFIX, ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_MS, AUTHORIZATION_CODE_TTL_MS, CONSENT_TICKET_TTL_MS;
+var init_core = __esm({
+  "features/keystone/mcp-oauth/core.ts"() {
+    "use strict";
+    import_node_crypto2 = __toESM(require("node:crypto"));
+    MCP_SCOPES = ["mcp:read", "mcp:write"];
+    MCP_ACCESS_PREFIX = "mcp_at_";
+    ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+    REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+    AUTHORIZATION_CODE_TTL_MS = 5 * 60 * 1e3;
+    CONSENT_TICKET_TTL_MS = 10 * 60 * 1e3;
+  }
+});
+
+// features/keystone/models/OAuthApp.ts
+var import_core7, import_fields8, OAuthApp;
+var init_OAuthApp = __esm({
+  "features/keystone/models/OAuthApp.ts"() {
+    "use strict";
+    import_core7 = require("@keystone-6/core");
+    import_fields8 = require("@keystone-6/core/fields");
+    init_access();
+    init_trackingFields();
+    init_core();
+    OAuthApp = (0, import_core7.list)({
+      access: {
+        operation: {
+          query: permissions.canManagePeople,
+          create: permissions.canManagePeople,
+          update: permissions.canManagePeople,
+          delete: permissions.canManagePeople
+        }
+      },
+      fields: {
+        name: (0, import_fields8.text)({
+          validation: {
+            isRequired: true
+          }
+        }),
+        clientId: (0, import_fields8.text)({
+          isIndexed: "unique",
+          hooks: {
+            resolveInput: ({ operation, resolvedData }) => {
+              if (operation === "create" && !resolvedData.clientId) {
+                return randomToken("mcp_cl_", 18);
+              }
+              return resolvedData.clientId;
+            }
+          },
+          ui: {
+            createView: { fieldMode: "hidden" },
+            itemView: { fieldMode: "read" },
+            description: "Auto-generated unique identifier for your application."
+          }
+        }),
+        clientSecret: (0, import_fields8.text)({
+          access: {
+            read: () => false
+          },
+          hooks: {
+            resolveInput: ({ resolvedData }) => {
+              if (resolvedData.clientSecret) {
+                return digestToken(resolvedData.clientSecret, "oauth-client-secret");
+              }
+              return void 0;
+            }
+          },
+          ui: {
+            createView: { fieldMode: "hidden" },
+            itemView: { fieldMode: "hidden" },
+            description: "Stored only as a digest. Public MCP clients have no secret."
+          }
+        }),
+        tokenEndpointAuthMethod: (0, import_fields8.select)({
+          options: [
+            { label: "Client secret (POST)", value: "client_secret_post" },
+            { label: "Client secret (Basic)", value: "client_secret_basic" },
+            { label: "None (public PKCE client)", value: "none" }
+          ],
+          defaultValue: "client_secret_post",
+          ui: {
+            description: "How the app authenticates at the token endpoint. MCP clients are public (none)."
+          }
+        }),
+        redirectUris: (0, import_fields8.json)({
+          defaultValue: [],
+          ui: {
+            description: "Array of allowed redirect URIs for OAuth callbacks"
+          }
+        }),
+        scopes: (0, import_fields8.json)({
+          defaultValue: [...MCP_SCOPES],
+          ui: {
+            description: "Array of allowed OAuth scopes. MCP scopes only narrow the signed-in user's own access."
+          }
+        }),
+        webhookUrl: (0, import_fields8.text)({
+          ui: {
+            description: "URL to receive webhook notifications"
+          }
+        }),
+        status: (0, import_fields8.select)({
+          options: [
+            { label: "Active", value: "active" },
+            { label: "Suspended", value: "suspended" },
+            { label: "Pending", value: "pending" }
+          ],
+          defaultValue: "active"
+        }),
+        installUrl: (0, import_fields8.text)({
+          ui: {
+            description: "URL where users can install this app"
+          }
+        }),
+        uninstallUrl: (0, import_fields8.text)({
+          ui: {
+            description: "URL to handle app uninstallation"
+          }
+        }),
+        description: (0, import_fields8.text)({
+          ui: {
+            displayMode: "textarea"
+          }
+        }),
+        metadata: (0, import_fields8.json)({
+          defaultValue: {},
+          ui: {
+            description: "Additional app-specific configuration and settings"
+          }
+        }),
+        developerEmail: (0, import_fields8.text)(),
+        privacyPolicyUrl: (0, import_fields8.text)(),
+        termsOfServiceUrl: (0, import_fields8.text)(),
+        supportUrl: (0, import_fields8.text)(),
+        ...trackingFields
+      },
+      ui: {
+        labelField: "name",
+        listView: {
+          initialColumns: ["name", "clientId", "status", "createdAt"]
+        }
+      }
+    });
+  }
+});
+
+// features/keystone/models/OAuthToken.ts
+var import_core9, import_fields9, digestTokenInput, OAuthToken;
+var init_OAuthToken = __esm({
+  "features/keystone/models/OAuthToken.ts"() {
+    "use strict";
+    import_core9 = require("@keystone-6/core");
+    import_fields9 = require("@keystone-6/core/fields");
+    init_access();
+    init_trackingFields();
+    init_core();
+    digestTokenInput = {
+      resolveInput: ({ resolvedData, fieldKey }) => resolvedData[fieldKey] ? digestToken(resolvedData[fieldKey]) : resolvedData[fieldKey]
+    };
+    OAuthToken = (0, import_core9.list)({
+      access: {
+        operation: {
+          query: permissions.canManagePeople,
+          create: permissions.canManagePeople,
+          update: permissions.canManagePeople,
+          delete: permissions.canManagePeople
+        }
+      },
+      fields: {
+        tokenType: (0, import_fields9.select)({
+          options: [
+            { label: "Authorization Code", value: "authorization_code" },
+            { label: "Access Token", value: "access_token" },
+            { label: "Refresh Token", value: "refresh_token" }
+          ],
+          validation: {
+            isRequired: true
+          }
+        }),
+        token: (0, import_fields9.text)({
+          access: { read: () => false },
+          validation: {
+            isRequired: true
+          },
+          isIndexed: "unique",
+          hooks: digestTokenInput
+        }),
+        clientId: (0, import_fields9.text)({
+          validation: {
+            isRequired: true
+          },
+          isIndexed: true
+        }),
+        user: (0, import_fields9.relationship)({
+          ref: "User",
+          ui: {
+            description: "The user who authorized this token"
+          }
+        }),
+        scopes: (0, import_fields9.json)({
+          defaultValue: [],
+          ui: {
+            description: "Array of granted scopes"
+          }
+        }),
+        redirectUri: (0, import_fields9.text)({
+          ui: {
+            description: "The redirect URI used during authorization"
+          }
+        }),
+        resource: (0, import_fields9.text)({
+          ui: {
+            description: "The MCP endpoint (RFC 8707 resource) this grant is for"
+          }
+        }),
+        expiresAt: (0, import_fields9.timestamp)({
+          ui: {
+            description: "When this token expires"
+          }
+        }),
+        isRevoked: (0, import_fields9.select)({
+          options: [
+            { label: "Active", value: "false" },
+            { label: "Revoked", value: "true" }
+          ],
+          defaultValue: "false"
+        }),
+        authorizationCode: (0, import_fields9.text)({
+          access: { read: () => false },
+          hooks: digestTokenInput,
+          ui: {
+            description: "The authorization code that was exchanged for this token (for access tokens)"
+          }
+        }),
+        refreshToken: (0, import_fields9.text)({
+          access: { read: () => false },
+          hooks: digestTokenInput,
+          ui: {
+            description: "Associated refresh token (for access tokens)"
+          }
+        }),
+        accessToken: (0, import_fields9.text)({
+          access: { read: () => false },
+          hooks: digestTokenInput,
+          ui: {
+            description: "Associated access token (for refresh tokens)"
+          }
+        }),
+        state: (0, import_fields9.text)({
+          ui: {
+            description: "OAuth state parameter for CSRF protection"
+          }
+        }),
+        codeChallenge: (0, import_fields9.text)({
+          ui: {
+            description: "PKCE code challenge"
+          }
+        }),
+        codeChallengeMethod: (0, import_fields9.select)({
+          options: [
+            { label: "Plain", value: "plain" },
+            { label: "SHA256", value: "S256" }
+          ],
+          ui: {
+            description: "PKCE code challenge method"
+          }
+        }),
+        ...trackingFields
+      },
+      ui: {
+        labelField: "clientId",
+        listView: {
+          initialColumns: ["tokenType", "clientId", "user", "scopes", "expiresAt", "isRevoked"]
+        }
+      }
+    });
+  }
+});
+
 // features/keystone/models/index.ts
 var rawModels, userLookups, sharedUserContext, models;
 var init_models = __esm({
@@ -974,13 +1292,17 @@ var init_models = __esm({
     init_SportsbookP0();
     init_Customer();
     init_SportsbookFull();
+    init_OAuthApp();
+    init_OAuthToken();
     rawModels = {
       User,
       Role,
       ...Sportsbook_exports,
       ...SportsbookP0_exports,
       ...Customer_exports,
-      ...SportsbookFull_exports
+      ...SportsbookFull_exports,
+      OAuthApp,
+      OAuthToken
     };
     userLookups = /* @__PURE__ */ new WeakMap();
     sharedUserContext = (context) => {
@@ -1021,8 +1343,8 @@ function createRule(access) {
   if (typeof operation?.create === "function") return operation.create;
   return void 0;
 }
-async function createAllowed(listKey, list7, args) {
-  const rule = createRule(list7.access);
+async function createAllowed(listKey, list9, args) {
+  const rule = createRule(list9.access);
   if (!rule) return true;
   try {
     return Boolean(await rule({ session: args.session, context: args.context, listKey, operation: "create" }));
@@ -1032,16 +1354,16 @@ async function createAllowed(listKey, list7, args) {
 }
 function withCreateAwareUi(lists) {
   const out = {};
-  for (const [listKey, list7] of Object.entries(lists)) {
-    if (list7.ui?.hideCreate !== void 0 || !createRule(list7.access)) {
-      out[listKey] = list7;
+  for (const [listKey, list9] of Object.entries(lists)) {
+    if (list9.ui?.hideCreate !== void 0 || !createRule(list9.access)) {
+      out[listKey] = list9;
       continue;
     }
     out[listKey] = {
-      ...list7,
+      ...list9,
       ui: {
-        ...list7.ui,
-        hideCreate: async (args) => !await createAllowed(listKey, list7, args)
+        ...list9.ui,
+        hideCreate: async (args) => !await createAllowed(listKey, list9, args)
       }
     };
   }
@@ -1058,8 +1380,8 @@ function updateFilterRule(access) {
   const filter = access?.filter;
   return typeof filter?.update === "function" ? filter.update : void 0;
 }
-async function itemUpdateAllowed(listKey, list7, args) {
-  const operation = updateOperationRule(list7.access);
+async function itemUpdateAllowed(listKey, list9, args) {
+  const operation = updateOperationRule(list9.access);
   if (operation) {
     try {
       if (!await operation({ session: args.session, context: args.context, listKey, operation: "update" })) return false;
@@ -1067,7 +1389,7 @@ async function itemUpdateAllowed(listKey, list7, args) {
       return false;
     }
   }
-  const filterRule = updateFilterRule(list7.access);
+  const filterRule = updateFilterRule(list9.access);
   if (!filterRule || args.item?.id == null) return true;
   try {
     const filter = await filterRule({ session: args.session, context: args.context, listKey, operation: "update" });
@@ -1082,21 +1404,21 @@ async function itemUpdateAllowed(listKey, list7, args) {
 }
 function withItemViewAwareUi(lists) {
   const out = {};
-  for (const [listKey, list7] of Object.entries(lists)) {
-    const itemView = list7.ui?.itemView ?? {};
-    if (itemView.defaultFieldMode !== void 0 || !updateOperationRule(list7.access) && !updateFilterRule(list7.access)) {
-      out[listKey] = list7;
+  for (const [listKey, list9] of Object.entries(lists)) {
+    const itemView = list9.ui?.itemView ?? {};
+    if (itemView.defaultFieldMode !== void 0 || !updateOperationRule(list9.access) && !updateFilterRule(list9.access)) {
+      out[listKey] = list9;
       continue;
     }
     out[listKey] = {
-      ...list7,
+      ...list9,
       ui: {
-        ...list7.ui,
+        ...list9.ui,
         itemView: {
           ...itemView,
           // Called once per field; one decision per request and item.
           defaultFieldMode: (args) => {
-            const decide = () => itemUpdateAllowed(listKey, list7, args).then((ok) => ok ? "edit" : "read");
+            const decide = () => itemUpdateAllowed(listKey, list9, args).then((ok) => ok ? "edit" : "read");
             if (!args.context || typeof args.context !== "object") return decide();
             const key2 = JSON.stringify([listKey, String(args.item?.id), String(args.session?.itemId ?? ""), String(args.session?.listKey ?? "")]);
             const scope = args.context;
@@ -1119,8 +1441,8 @@ function deleteRule(access) {
   if (typeof operation?.delete === "function") return operation.delete;
   return void 0;
 }
-async function deleteAllowed(listKey, list7, args) {
-  const rule = deleteRule(list7.access);
+async function deleteAllowed(listKey, list9, args) {
+  const rule = deleteRule(list9.access);
   if (!rule) return true;
   try {
     return Boolean(await rule({ session: args.session, context: args.context, listKey, operation: "delete" }));
@@ -1130,16 +1452,16 @@ async function deleteAllowed(listKey, list7, args) {
 }
 function withDeleteAwareUi(lists) {
   const out = {};
-  for (const [listKey, list7] of Object.entries(lists)) {
-    if (list7.ui?.hideDelete !== void 0 || !deleteRule(list7.access)) {
-      out[listKey] = list7;
+  for (const [listKey, list9] of Object.entries(lists)) {
+    if (list9.ui?.hideDelete !== void 0 || !deleteRule(list9.access)) {
+      out[listKey] = list9;
       continue;
     }
     out[listKey] = {
-      ...list7,
+      ...list9,
       ui: {
-        ...list7.ui,
-        hideDelete: async (args) => !await deleteAllowed(listKey, list7, args)
+        ...list9.ui,
+        hideDelete: async (args) => !await deleteAllowed(listKey, list9, args)
       }
     };
   }
@@ -1153,19 +1475,195 @@ var init_ui_create_access = __esm({
   }
 });
 
+// features/keystone/tenant-scope.ts
+function runWithTenantScope(tenantId, work) {
+  return tenantStorage.run(tenantId, work);
+}
+function rethrowKeystonePrismaError(value) {
+  const extensions = value?.extensions;
+  if (!(value instanceof Error) || extensions?.code !== "KS_PRISMA_ERROR") return value;
+  const prisma = extensions.prisma ?? {};
+  const message = typeof extensions.debug?.message === "string" ? extensions.debug.message : value.message.replace(/^Prisma error:?\s*/, "");
+  throw Object.assign(new Error(message), prisma, { name: prisma.name ?? "PrismaClientError", code: prisma.code, meta: prisma.meta });
+}
+function throwingClient(tx) {
+  return new Proxy(tx, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof property === "string" && rawOperations.has(property) && typeof value === "function") return (...args) => rethrowing(value.apply(target, args));
+      if (typeof property === "string" && value && typeof value === "object" && [...modelOperations].some((operation) => typeof value[operation] === "function")) {
+        return new Proxy(value, {
+          get(delegate, operation, delegateReceiver) {
+            const method = Reflect.get(delegate, operation, delegateReceiver);
+            if (typeof operation !== "string" || !modelOperations.has(operation) || typeof method !== "function") return method;
+            return (...args) => rethrowing(method.apply(delegate, args));
+          }
+        });
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+async function setLocalTenant(tx, tenantId) {
+  await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId ?? ""}, true)`;
+}
+function tenantScopedPrisma(client2) {
+  const base = client2;
+  const withLocalTenant = async (tenantId, work) => base.$transaction(async (tx) => {
+    await setLocalTenant(tx, tenantId);
+    return work(tx);
+  });
+  return new Proxy(base, {
+    get(target, property, receiver) {
+      if (property === "$transaction") {
+        return (work, options) => {
+          const tenantId = activeScope();
+          const settle = (results) => results.map(rethrowKeystonePrismaError);
+          if (Array.isArray(work)) {
+            if (tenantId === void 0) return target.$transaction.call(target, work, options).then(settle);
+            const setTenant = target.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId ?? ""}, true)`;
+            return target.$transaction.call(target, [setTenant, ...work], options).then((results) => settle(results.slice(1)));
+          }
+          if (tenantId === void 0) return target.$transaction.call(target, (tx) => work(throwingClient(tx)), options);
+          return target.$transaction.call(target, async (tx) => {
+            await setLocalTenant(tx, tenantId);
+            return work(throwingClient(tx));
+          }, options);
+        };
+      }
+      if (typeof property === "string" && rawOperations.has(property)) {
+        return (...args) => {
+          const tenantId = activeScope();
+          if (tenantId === void 0) return rethrowing(target[property](...args));
+          return withLocalTenant(tenantId, (tx) => rethrowing(tx[property](...args)));
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      if (typeof property === "string" && value && typeof value === "object" && [...modelOperations].some((operation) => typeof value[operation] === "function")) {
+        return new Proxy(value, {
+          get(delegate, operation, delegateReceiver) {
+            const method = Reflect.get(delegate, operation, delegateReceiver);
+            if (typeof operation !== "string" || !modelOperations.has(operation) || typeof method !== "function") return method;
+            return (...args) => {
+              const tenantId = activeScope();
+              if (tenantId === void 0) return rethrowing(method.apply(delegate, args));
+              return withLocalTenant(tenantId, (tx) => rethrowing(tx[property][operation](...args)));
+            };
+          }
+        });
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+var import_node_async_hooks, import_work_async_storage, shared, tenantStorage, requestTenants, requestStore, activeScope, modelOperations, rawOperations, rethrowing;
+var init_tenant_scope = __esm({
+  "features/keystone/tenant-scope.ts"() {
+    "use strict";
+    import_node_async_hooks = require("node:async_hooks");
+    import_work_async_storage = require("next/dist/server/app-render/work-async-storage.external");
+    shared = globalThis;
+    shared.__sportsbookTenantScope ??= { storage: new import_node_async_hooks.AsyncLocalStorage(), requests: /* @__PURE__ */ new WeakMap() };
+    tenantStorage = shared.__sportsbookTenantScope.storage;
+    requestTenants = shared.__sportsbookTenantScope.requests;
+    requestStore = () => {
+      try {
+        return import_work_async_storage.workAsyncStorage.getStore() ?? void 0;
+      } catch {
+        return void 0;
+      }
+    };
+    activeScope = () => {
+      const explicit = tenantStorage.getStore();
+      if (explicit !== void 0) return explicit;
+      const store = requestStore();
+      return store ? requestTenants.get(store) : void 0;
+    };
+    modelOperations = /* @__PURE__ */ new Set(["aggregate", "count", "create", "createMany", "delete", "deleteMany", "findFirst", "findFirstOrThrow", "findMany", "findUnique", "findUniqueOrThrow", "groupBy", "update", "updateMany", "upsert"]);
+    rawOperations = /* @__PURE__ */ new Set(["$executeRaw", "$executeRawUnsafe", "$queryRaw", "$queryRawUnsafe"]);
+    rethrowing = (work) => work && typeof work.then === "function" ? work.then(rethrowKeystonePrismaError) : rethrowKeystonePrismaError(work);
+  }
+});
+
+// features/keystone/identity-bootstrap.ts
+async function bootstrapOperatorIdentity(prisma, userId) {
+  if (!userId) return null;
+  return runWithTenantScope(null, () => prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.bootstrap_user_id', ${userId}, true)`;
+    const rows = await tx.$queryRaw`SELECT tenant, "passwordResetRedeemedAt" FROM "User" WHERE id = ${userId} LIMIT 1`;
+    const row = rows[0];
+    return row ? { tenantId: row.tenant ?? null, passwordResetRedeemedAt: row.passwordResetRedeemedAt ?? null } : null;
+  }));
+}
+async function operatorUsersExist(prisma) {
+  const rows = await prisma.$queryRaw`SELECT operator_users_exist() AS exists`;
+  return rows[0]?.exists === true;
+}
+async function operatorLoginTenant(prisma, email) {
+  if (!email) return null;
+  const rows = await prisma.$queryRaw`SELECT operator_login_tenant(${email}) AS tenant`;
+  return rows[0]?.tenant ?? null;
+}
+var init_identity_bootstrap = __esm({
+  "features/keystone/identity-bootstrap.ts"() {
+    "use strict";
+    init_tenant_scope();
+  }
+});
+
 // features/keystone/mutations/redirectToInit.ts
 async function redirectToInit(root, args, context) {
-  const userCount = await context.sudo().query.User.count({});
-  if (userCount === 0) {
-    return true;
-  }
-  return false;
+  return !await operatorUsersExist(context.prisma);
 }
 var redirectToInit_default;
 var init_redirectToInit = __esm({
   "features/keystone/mutations/redirectToInit.ts"() {
     "use strict";
+    init_identity_bootstrap();
     redirectToInit_default = redirectToInit;
+  }
+});
+
+// features/dashboard/lib/lionbet-brand.ts
+function staffTotpUri(email, secret2) {
+  const issuer = encodeURIComponent(STAFF_MFA_ISSUER);
+  return `otpauth://totp/${issuer}:${encodeURIComponent(email)}?secret=${secret2}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+}
+var STAFF_MFA_ISSUER;
+var init_lionbet_brand = __esm({
+  "features/dashboard/lib/lionbet-brand.ts"() {
+    "use strict";
+    STAFF_MFA_ISSUER = "LionBet Staff";
+  }
+});
+
+// features/sportsbook/domain/settlement-outcome.ts
+function combinationSettlementOutcome(legOutcomes, stakeMinor, payoutMinor) {
+  if (payoutMinor === 0n) return "LOSS";
+  const distinct = [...new Set(legOutcomes)];
+  if (distinct.length === 1) return distinct[0];
+  if (payoutMinor > stakeMinor) return "WIN";
+  if (payoutMinor === stakeMinor) return "PUSH";
+  return "PARTIAL";
+}
+function displaySettlementOutcome(outcome, stakeMinor, payoutMinor) {
+  const stored = String(outcome ?? "");
+  if (stored !== "PARTIAL" || payoutMinor === null || payoutMinor === void 0 || stakeMinor === null || stakeMinor === void 0) return stored || "UNKNOWN";
+  let paid, stake;
+  try {
+    paid = BigInt(payoutMinor);
+    stake = BigInt(stakeMinor);
+  } catch {
+    return stored;
+  }
+  if (paid === 0n) return "LOSS";
+  if (paid > stake) return "WIN";
+  if (paid === stake) return "PUSH";
+  return "PARTIAL";
+}
+var init_settlement_outcome = __esm({
+  "features/sportsbook/domain/settlement-outcome.ts"() {
+    "use strict";
   }
 });
 
@@ -1215,11 +1713,11 @@ function settlementAmount(stake, decimalOdds, grade) {
     }
   }
 }
-var import_node_crypto2, canonical, evidenceHash;
+var import_node_crypto3, canonical, evidenceHash;
 var init_engine = __esm({
   "features/sportsbook/domain/engine.ts"() {
     "use strict";
-    import_node_crypto2 = require("node:crypto");
+    import_node_crypto3 = require("node:crypto");
     canonical = (value) => {
       if (typeof value === "bigint") return `"${value}"`;
       if (value instanceof Date) return JSON.stringify(value.toISOString());
@@ -1227,7 +1725,7 @@ var init_engine = __esm({
       if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
       return JSON.stringify(value);
     };
-    evidenceHash = (value) => (0, import_node_crypto2.createHash)("sha256").update(canonical(value)).digest("hex");
+    evidenceHash = (value) => (0, import_node_crypto3.createHash)("sha256").update(canonical(value)).digest("hex");
   }
 });
 
@@ -1307,6 +1805,9 @@ function combinationGradeMultiplier(decimalOdds, outcome, factorNumerator = 1n, 
   if (factorNumerator < 0n || factorDenominator <= 0n || factorNumerator > factorDenominator) throw new Error("INVALID_DEAD_HEAT_FACTOR");
   return add(rational(1n, 1n), multiply(subtract(odds, rational(1n, 1n)), rational(factorNumerator, factorDenominator)));
 }
+function remainingAcceptedReturn(acceptedReturnMinor, acceptedStakeMinor, remainingStakeMinor) {
+  return acceptedStakeMinor > 0n ? acceptedReturnMinor * remainingStakeMinor / acceptedStakeMinor : 0n;
+}
 function settleCombinationPart(input) {
   const multiplier = input.legs.reduce((current, leg) => multiply(current, combinationGradeMultiplier(leg.decimalOdds, leg.outcome, leg.factorNumerator, leg.factorDenominator)), rational(1n, 1n));
   const allWin = input.legs.length > 0 && input.legs.every((leg) => leg.outcome === "WIN");
@@ -1318,6 +1819,44 @@ var init_combination = __esm({
   "features/sportsbook/domain/combination.ts"() {
     "use strict";
     init_engine();
+  }
+});
+
+// features/sportsbook/domain/lionbet-onboarding-defaults.ts
+function lionbetDefaultHouseRules(currencyExponent) {
+  return {
+    structures: [...LIONBET_WAGER_STRUCTURES],
+    cashOut: false,
+    deadHeat: true,
+    push: true,
+    void: true,
+    partialAcceptance: false,
+    taxPolicy: "NONE",
+    currencyExponent: Number(currencyExponent)
+  };
+}
+var LIONBET_DEFAULT_LOCALE, LIONBET_WAGER_STRUCTURES, LIONBET_HOUSE_RULES_CONFIG, LIONBET_ONBOARDING_FEATURE_FLAGS;
+var init_lionbet_onboarding_defaults = __esm({
+  "features/sportsbook/domain/lionbet-onboarding-defaults.ts"() {
+    "use strict";
+    LIONBET_DEFAULT_LOCALE = "en-GB";
+    LIONBET_WAGER_STRUCTURES = ["STRAIGHT", "PARLAY", "EACH_WAY"];
+    LIONBET_HOUSE_RULES_CONFIG = Object.freeze({
+      straightFixedOdds: true,
+      inPlay: true,
+      parlay: true,
+      system: false,
+      roundRobin: false,
+      teaser: false,
+      eachWay: true,
+      cashOut: false,
+      partialAcceptance: false
+    });
+    LIONBET_ONBOARDING_FEATURE_FLAGS = [
+      { key: "wagering.full-structures", description: "Accumulator and each-way wagers", enabled: true },
+      { key: "wagering.cashout", description: "Customer cash-out offers (off until price-based valuation is built)", enabled: false },
+      { key: "wagering.promotions", description: "Restricted-value promotions", enabled: true }
+    ];
   }
 });
 
@@ -1689,7 +2228,7 @@ async function writeSeedEvent(tx, input, appendAudit2) {
     for (const seedSelection of seedMarket.selections) {
       const selection = await tx.selection.create({ data: { tenantId, marketId: market.id, key: seedSelection.key, label: seedSelection.label, status: "OPEN" } });
       const payload = { source: "ONBOARDING_SEED", marketId: market.id, selectionId: selection.id, decimalOdds: seedSelection.odds, line, sequence: "1", actorId };
-      const envelope = await tx.rawEnvelope.create({ data: { tenantId, providerConnectionId: provider.id, direction: "INBOUND", externalId: `onboarding:${(0, import_node_crypto3.randomUUID)()}`, schemaVersion: "house.v1", payload, payloadHash: evidenceHash(payload), receivedAt: now } });
+      const envelope = await tx.rawEnvelope.create({ data: { tenantId, providerConnectionId: provider.id, direction: "INBOUND", externalId: `onboarding:${(0, import_node_crypto4.randomUUID)()}`, schemaVersion: "house.v1", payload, payloadHash: evidenceHash(payload), receivedAt: now } });
       await tx.priceSnapshot.create({ data: { tenantId, selectionId: selection.id, providerConnectionId: provider.id, decimalOdds: seedSelection.odds, line, sequence: "1", effectiveAt: now, receivedAt: now, rawEnvelopeId: envelope.id, status: "OPEN" } });
     }
     if (canOpen) {
@@ -1703,11 +2242,11 @@ async function writeSeedEvent(tx, input, appendAudit2) {
   await appendAudit2(tx, tenantId, actorId, "catalog.event_created", "Event", event.id, input.auditReason, { competitionId: competition.id, externalKey, marketIds, opened: canOpen });
   return event;
 }
-var import_node_crypto3, onboardingCatalog, ODDS;
+var import_node_crypto4, onboardingCatalog, ODDS;
 var init_onboarding_catalog = __esm({
   "features/keystone/mutations/onboarding-catalog.ts"() {
     "use strict";
-    import_node_crypto3 = require("node:crypto");
+    import_node_crypto4 = require("node:crypto");
     init_seed();
     init_engine();
     init_trading_eligibility();
@@ -1770,113 +2309,19 @@ var init_currency = __esm({
   }
 });
 
-// features/keystone/tenant-scope.ts
-function runWithTenantScope(tenantId, work) {
-  return tenantStorage.run(tenantId, work);
+// features/sportsbook/domain/references.ts
+function tail(id, length = 8) {
+  return id.replace(/[^a-z0-9]/gi, "").slice(-length).toUpperCase();
 }
-function rethrowKeystonePrismaError(value) {
-  const extensions = value?.extensions;
-  if (!(value instanceof Error) || extensions?.code !== "KS_PRISMA_ERROR") return value;
-  const prisma = extensions.prisma ?? {};
-  const message = typeof extensions.debug?.message === "string" ? extensions.debug.message : value.message.replace(/^Prisma error:?\s*/, "");
-  throw Object.assign(new Error(message), prisma, { name: prisma.name ?? "PrismaClientError", code: prisma.code, meta: prisma.meta });
+function betReference(wagerId) {
+  return wagerId ? `BET-${tail(wagerId)}` : "\u2014";
 }
-function throwingClient(tx) {
-  return new Proxy(tx, {
-    get(target, property, receiver) {
-      const value = Reflect.get(target, property, receiver);
-      if (typeof property === "string" && rawOperations.has(property) && typeof value === "function") return (...args) => rethrowing(value.apply(target, args));
-      if (typeof property === "string" && value && typeof value === "object" && [...modelOperations].some((operation) => typeof value[operation] === "function")) {
-        return new Proxy(value, {
-          get(delegate, operation, delegateReceiver) {
-            const method = Reflect.get(delegate, operation, delegateReceiver);
-            if (typeof operation !== "string" || !modelOperations.has(operation) || typeof method !== "function") return method;
-            return (...args) => rethrowing(method.apply(delegate, args));
-          }
-        });
-      }
-      return typeof value === "function" ? value.bind(target) : value;
-    }
-  });
+function accountNumber(playerId) {
+  return playerId ? `ACC-${tail(playerId)}` : "\u2014";
 }
-async function setLocalTenant(tx, tenantId) {
-  await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId ?? ""}, true)`;
-}
-function tenantScopedPrisma(client2) {
-  const base = client2;
-  const withLocalTenant = async (tenantId, work) => base.$transaction(async (tx) => {
-    await setLocalTenant(tx, tenantId);
-    return work(tx);
-  });
-  return new Proxy(base, {
-    get(target, property, receiver) {
-      if (property === "$transaction") {
-        return (work, options) => {
-          const tenantId = tenantStorage.getStore();
-          const settle = (results) => results.map(rethrowKeystonePrismaError);
-          if (Array.isArray(work)) {
-            if (tenantId === void 0) return target.$transaction.call(target, work, options).then(settle);
-            const setTenant = target.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId ?? ""}, true)`;
-            return target.$transaction.call(target, [setTenant, ...work], options).then((results) => settle(results.slice(1)));
-          }
-          if (tenantId === void 0) return target.$transaction.call(target, (tx) => work(throwingClient(tx)), options);
-          return target.$transaction.call(target, async (tx) => {
-            await setLocalTenant(tx, tenantId);
-            return work(throwingClient(tx));
-          }, options);
-        };
-      }
-      if (typeof property === "string" && rawOperations.has(property)) {
-        return (...args) => {
-          const tenantId = tenantStorage.getStore();
-          if (tenantId === void 0) return rethrowing(target[property](...args));
-          return withLocalTenant(tenantId, (tx) => rethrowing(tx[property](...args)));
-        };
-      }
-      const value = Reflect.get(target, property, receiver);
-      if (typeof property === "string" && value && typeof value === "object" && [...modelOperations].some((operation) => typeof value[operation] === "function")) {
-        return new Proxy(value, {
-          get(delegate, operation, delegateReceiver) {
-            const method = Reflect.get(delegate, operation, delegateReceiver);
-            if (typeof operation !== "string" || !modelOperations.has(operation) || typeof method !== "function") return method;
-            return (...args) => {
-              const tenantId = tenantStorage.getStore();
-              if (tenantId === void 0) return rethrowing(method.apply(delegate, args));
-              return withLocalTenant(tenantId, (tx) => rethrowing(tx[property][operation](...args)));
-            };
-          }
-        });
-      }
-      return typeof value === "function" ? value.bind(target) : value;
-    }
-  });
-}
-var import_node_async_hooks, tenantStorage, modelOperations, rawOperations, rethrowing;
-var init_tenant_scope = __esm({
-  "features/keystone/tenant-scope.ts"() {
+var init_references = __esm({
+  "features/sportsbook/domain/references.ts"() {
     "use strict";
-    import_node_async_hooks = require("node:async_hooks");
-    tenantStorage = new import_node_async_hooks.AsyncLocalStorage();
-    modelOperations = /* @__PURE__ */ new Set(["aggregate", "count", "create", "createMany", "delete", "deleteMany", "findFirst", "findFirstOrThrow", "findMany", "findUnique", "findUniqueOrThrow", "groupBy", "update", "updateMany", "upsert"]);
-    rawOperations = /* @__PURE__ */ new Set(["$executeRaw", "$executeRawUnsafe", "$queryRaw", "$queryRawUnsafe"]);
-    rethrowing = (work) => work && typeof work.then === "function" ? work.then(rethrowKeystonePrismaError) : rethrowKeystonePrismaError(work);
-  }
-});
-
-// features/keystone/identity-bootstrap.ts
-async function bootstrapOperatorIdentity(prisma, userId) {
-  if (!userId) return null;
-  return runWithTenantScope(null, () => prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT set_config('app.bootstrap_user_id', ${userId}, true)`;
-    const rows = await tx.$queryRaw`SELECT tenant, "passwordResetRedeemedAt" FROM "User" WHERE id = ${userId} LIMIT 1`;
-    const row = rows[0];
-    return row ? { tenantId: row.tenant ?? null, passwordResetRedeemedAt: row.passwordResetRedeemedAt ?? null } : null;
-  }));
-}
-var init_identity_bootstrap = __esm({
-  "features/keystone/identity-bootstrap.ts"() {
-    "use strict";
-    init_tenant_scope();
   }
 });
 
@@ -1900,16 +2345,17 @@ async function assertCurrentCustomerActor(prisma, actor, lock = false, now = /* 
   const currency = await resolveTenantCurrency(prisma, session.tenant.id);
   if (actor.currency && currency.code !== actor.currency) throw new CustomerError("CUSTOMER_CURRENCY_CHANGED", 409);
 }
-var import_node_crypto4, CUSTOMER_SESSION_MAX_AGE_SECONDS, SERVICING_STATUSES;
+var import_node_crypto5, CUSTOMER_SESSION_MAX_AGE_SECONDS, SERVICING_STATUSES;
 var init_auth = __esm({
   "features/sportsbook/customer/auth.ts"() {
     "use strict";
-    import_node_crypto4 = require("node:crypto");
+    import_node_crypto5 = require("node:crypto");
     init_errors();
     init_currency();
     init_identity_bootstrap();
     init_tenant_scope();
     init_operator_policy();
+    init_references();
     CUSTOMER_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
     SERVICING_STATUSES = /* @__PURE__ */ new Set(["ACTIVE", "SUSPENDED", "CLOSED"]);
   }
@@ -2046,6 +2492,66 @@ var init_limit_enforcement = __esm({
   }
 });
 
+// features/sportsbook/customer/lionbet-regions.ts
+var ISO_COUNTRY_CODES, countryLabel, LIONBET_LICENCE_REGIONS, LIONBET_LICENCE_REGION_CODES;
+var init_lionbet_regions = __esm({
+  "features/sportsbook/customer/lionbet-regions.ts"() {
+    "use strict";
+    ISO_COUNTRY_CODES = `
+  AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE
+  BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD
+  CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM
+  DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF
+  GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU
+  ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN
+  KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME
+  MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA
+  NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM
+  PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI
+  SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK
+  TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI
+  VN VU WF WS YE YT ZA ZM ZW
+`.trim().split(/\s+/);
+    countryLabel = (code) => {
+      try {
+        return new Intl.DisplayNames(["en-GB"], { type: "region" }).of(code) ?? code;
+      } catch {
+        return code;
+      }
+    };
+    LIONBET_LICENCE_REGIONS = [
+      ...ISO_COUNTRY_CODES.map((code) => ({ code, label: code === "GB" ? "United Kingdom (Great Britain; not Northern Ireland)" : countryLabel(code) })),
+      { code: "GB-NIR", label: "Northern Ireland (separate from a Great Britain licence)" }
+    ].sort((a, b) => a.label.localeCompare(b.label, "en-GB"));
+    LIONBET_LICENCE_REGION_CODES = LIONBET_LICENCE_REGIONS.map((region) => region.code);
+  }
+});
+
+// features/sportsbook/customer/licensed-area.ts
+async function licensedRegions(db, tenantId, now = /* @__PURE__ */ new Date()) {
+  const licences = await db.operatorLicence.findMany({ where: { tenantId, status: "ACTIVE", expiresAt: { gt: now } }, select: { permittedRegions: true } });
+  const regions = /* @__PURE__ */ new Set();
+  for (const licence of licences) for (const region of Array.isArray(licence.permittedRegions) ? licence.permittedRegions : []) {
+    const code = String(region).trim().toUpperCase();
+    if (/^[A-Z]{2}(-[A-Z0-9]{1,3})?$/.test(code)) regions.add(code);
+  }
+  return [...regions].sort();
+}
+function evidenceInLicensedArea(regions, evidence) {
+  const value = evidence && typeof evidence === "object" ? evidence : {};
+  const country = typeof value.countryCode === "string" ? value.countryCode.toUpperCase() : "";
+  const region = typeof value.region === "string" ? value.region.toUpperCase() : "";
+  if (!country) return false;
+  if (regions.some((code) => code.startsWith(`${country}-`))) return Boolean(region) && regions.includes(`${country}-${region}`);
+  return regions.includes(country);
+}
+var init_licensed_area = __esm({
+  "features/sportsbook/customer/licensed-area.ts"() {
+    "use strict";
+    init_lionbet_regions();
+  }
+});
+
 // features/sportsbook/customer/acceptance-gates.ts
 async function currentGeoApproved(tx, tenantId, playerId, now) {
   const latest = await tx.geoCheck.findFirst({
@@ -2056,7 +2562,8 @@ async function currentGeoApproved(tx, tenantId, playerId, now) {
   if (!latest || latest.decision !== "ALLOW" || !latest.checkedAt) return false;
   if (now.getTime() - latest.checkedAt.getTime() > GEO_DECISION_MAX_AGE_MS) return false;
   const session = latest.geoSession;
-  return Boolean(session && session.status === "ACTIVE" && (!session.expiresAt || session.expiresAt > now));
+  if (!(session && session.status === "ACTIVE" && (!session.expiresAt || session.expiresAt > now))) return false;
+  return evidenceInLicensedArea(await licensedRegions(tx, tenantId, now), latest.coarseEvidence);
 }
 async function currentKycApproved(tx, tenantId, player, now) {
   if (player.kycStatus !== "APPROVED") return false;
@@ -2120,6 +2627,7 @@ var GEO_DECISION_MAX_AGE_MS, money;
 var init_acceptance_gates = __esm({
   "features/sportsbook/customer/acceptance-gates.ts"() {
     "use strict";
+    init_licensed_area();
     GEO_DECISION_MAX_AGE_MS = 864e5;
     money = (value) => value && /^\d+$/.test(value) ? BigInt(value) : null;
   }
@@ -2207,7 +2715,7 @@ async function activeHouseRule(tx, tenantId, market, now) {
   const event = await tx.event.findFirst({ where: { id: market.eventId ?? "", tenantId }, include: { competition: { include: { sport: true } } } });
   const sportKey = event?.competition?.sport?.key ?? "";
   const candidates = await tx.houseRuleVersion.findMany({ where: { tenantId, status: "ACTIVE", effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] } });
-  const eligible = candidates.filter((rule) => (!specific(rule.sportKey) || rule.sportKey === sportKey) && (!specific(rule.marketDefinitionKey) || rule.marketDefinitionKey === market.definitionKey));
+  const eligible = candidates.filter((rule) => !rule.name.startsWith("teaser:") && (!specific(rule.sportKey) || rule.sportKey === sportKey) && (!specific(rule.marketDefinitionKey) || rule.marketDefinitionKey === market.definitionKey));
   eligible.sort((left, right) => Number(specific(right.marketDefinitionKey)) - Number(specific(left.marketDefinitionKey)) || Number(specific(right.sportKey)) - Number(specific(left.sportKey)) || Number(right.version) - Number(left.version));
   if (eligible.length > 1) {
     const [left, right] = eligible;
@@ -2448,32 +2956,32 @@ async function normalizeTenantSetting(tx, tenantId, key2, raw) {
   if (definition.secret) throw new Error("SECRET_SETTING_NOT_SUPPORTED");
   const scopes = Array.isArray(definition.allowedScopes) ? definition.allowedScopes.map(String) : [];
   if (!scopes.includes("TENANT")) throw new Error("SETTING_SCOPE_NOT_ALLOWED");
-  const text7 = String(raw ?? "").trim();
+  const text9 = String(raw ?? "").trim();
   let value;
   switch (definition.valueType) {
     case "MONEY":
-      if (!/^\d+$/.test(text7)) throw new Error("INVALID_SETTING_VALUE");
-      value = text7;
+      if (!/^\d+$/.test(text9)) throw new Error("INVALID_SETTING_VALUE");
+      value = text9;
       break;
     case "INTEGER":
-      if (!/^-?\d+$/.test(text7) || !Number.isSafeInteger(Number(text7))) throw new Error("INVALID_SETTING_VALUE");
-      value = Number(text7);
+      if (!/^-?\d+$/.test(text9) || !Number.isSafeInteger(Number(text9))) throw new Error("INVALID_SETTING_VALUE");
+      value = Number(text9);
       break;
     case "BOOLEAN":
-      if (text7 !== "true" && text7 !== "false") throw new Error("INVALID_SETTING_VALUE");
-      value = text7 === "true";
+      if (text9 !== "true" && text9 !== "false") throw new Error("INVALID_SETTING_VALUE");
+      value = text9 === "true";
       break;
     case "JSON":
       try {
-        value = JSON.parse(text7);
+        value = JSON.parse(text9);
       } catch {
         throw new Error("INVALID_SETTING_VALUE");
       }
       if (!value || typeof value !== "object") throw new Error("INVALID_SETTING_VALUE");
       break;
     case "STRING":
-      if (!text7) throw new Error("INVALID_SETTING_VALUE");
-      value = text7;
+      if (!text9) throw new Error("INVALID_SETTING_VALUE");
+      value = text9;
       break;
     default:
       throw new Error("SETTING_TYPE_UNSUPPORTED");
@@ -2487,10 +2995,10 @@ var init_setting_policy = __esm({
 });
 
 // features/sportsbook/domain/zoned-time.ts
-function wallClockMs(instant, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(instant));
+function wallClockMs(instant2, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(instant2));
   const value = (type) => Number(parts.find((part) => part.type === type)?.value);
-  return Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second")) + (instant % 1e3 + 1e3) % 1e3;
+  return Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second")) + (instant2 % 1e3 + 1e3) % 1e3;
 }
 function validTimeZone(timeZone) {
   if (!timeZone) return null;
@@ -2502,14 +3010,14 @@ function validTimeZone(timeZone) {
   }
 }
 function resolveOperatorInstant(value, timeZone, label = "TIME") {
-  const text7 = typeof value === "string" ? value.trim() : "";
-  if (!text7) throw new Error(`INVALID_${label}`);
-  if (EXPLICIT_OFFSET.test(text7)) {
-    const instant = new Date(text7);
-    if (Number.isNaN(instant.getTime())) throw new Error(`INVALID_${label}`);
-    return instant;
+  const text9 = typeof value === "string" ? value.trim() : "";
+  if (!text9) throw new Error(`INVALID_${label}`);
+  if (EXPLICIT_OFFSET.test(text9)) {
+    const instant2 = new Date(text9);
+    if (Number.isNaN(instant2.getTime())) throw new Error(`INVALID_${label}`);
+    return instant2;
   }
-  const match = LOCAL_INPUT.exec(text7);
+  const match = LOCAL_INPUT.exec(text9);
   if (!match) throw new Error(`INVALID_${label}`);
   const zone = validTimeZone(timeZone);
   if (!zone) throw new Error(`${label}_TIMEZONE_NOT_CONFIGURED`);
@@ -2521,7 +3029,7 @@ function resolveOperatorInstant(value, timeZone, label = "TIME") {
     const probe = local + days * 864e5;
     return wallClockMs(probe, zone) - probe;
   }));
-  const candidates = [...new Set([...offsets].map((offset) => local - offset))].filter((instant) => wallClockMs(instant, zone) === local);
+  const candidates = [...new Set([...offsets].map((offset) => local - offset))].filter((instant2) => wallClockMs(instant2, zone) === local);
   if (candidates.length === 0) throw new Error(`NONEXISTENT_LOCAL_${label}`);
   if (candidates.length > 1) throw new Error(`AMBIGUOUS_LOCAL_${label}_PROVIDE_OFFSET`);
   return new Date(candidates[0]);
@@ -2851,11 +3359,13 @@ async function gradeSelectionFromApprovedResult(tx, tenantId, actorId, a) {
   await appendAudit(tx, tenantId, actorId, "selection.graded", "Selection", selection.id, a.reason, { gradeId: grade.id, marketId: selection.market.id, resultVersionId: result.id, outcome: fact.outcome, ruleVersion, inputHash, complete });
   return grade.id;
 }
-var import_node_crypto5, import_node_crypto6, graphql, requireUnscopedCapability, requireTenant, serializable2, decimalOddsFromAmounts, limitPeriodStart, stakeLimitFacts, journalEntryFingerprint, postJournal, appendAudit, rejectApprovedResultVersion, requireScopedPlayer, parseObject, positiveMoney, roleCapabilityKeys, parseRoleCapabilities, accountMap, sportsbookTypeDefs, sportsbookResolvers;
+var import_node_crypto6, import_node_crypto7, graphql, requireUnscopedCapability, requireTenant, serializable2, decimalOddsFromAmounts, limitPeriodStart, stakeLimitFacts, journalEntryFingerprint, postJournal, appendAudit, rejectApprovedResultVersion, requireScopedPlayer, parseObject, positiveMoney, roleCapabilityKeys, parseRoleCapabilities, accountMap, sportsbookTypeDefs, sportsbookResolvers;
 var init_sportsbook = __esm({
   "features/keystone/mutations/sportsbook.ts"() {
     "use strict";
-    import_node_crypto5 = require("node:crypto");
+    init_lionbet_onboarding_defaults();
+    import_node_crypto6 = require("node:crypto");
+    init_tenant_scope();
     init_engine();
     init_ledger();
     init_onboarding();
@@ -2874,7 +3384,7 @@ var init_sportsbook = __esm({
     init_store_logo();
     init_house_rules();
     init_result_approval();
-    import_node_crypto6 = require("node:crypto");
+    import_node_crypto7 = require("node:crypto");
     init_mail();
     init_approval_control();
     init_setting_policy();
@@ -2973,7 +3483,7 @@ var init_sportsbook = __esm({
       if (!/^\d+$/.test(value) || BigInt(value) <= 0n) throw new Error(`INVALID_${label}`);
       return value;
     };
-    roleCapabilityKeys = ["canAccessDashboard", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageFinance", "canManageIntegrations", "canApproveSensitiveActions", "canReadAudit", "canManageRoles", "canManagePeople"];
+    roleCapabilityKeys = ["canAccessDashboard", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageAml", "canManageMarketing", "canReadOperations", "canManageFinance", "canManageIntegrations", "canApproveSensitiveActions", "canReadAudit", "canManageRoles", "canManagePeople"];
     parseRoleCapabilities = (raw) => {
       let value;
       try {
@@ -3005,6 +3515,7 @@ var init_sportsbook = __esm({
     createCatalogEvent(competitionId:ID!,externalKey:String!,name:String!,startAt:String!,marketDefinition:String!,selections:String!): ID!
     setMarketPrices(marketId:ID!,prices:String!,line:String): Int!
     setMarketStatus(marketId:ID!,status:String!,reason:String!,expectedVersion:Int!,expectedStatus:String!): Boolean!
+    hideEvent(eventId:ID!,reason:String!): Boolean!
     enterEventResult(eventId:ID!,payload:String!): ID!
     requestResultApproval(resultVersionId:ID!,reason:String!): ID!
     withdrawResultVersion(resultVersionId:ID!,reason:String!): Boolean!
@@ -3065,6 +3576,11 @@ var init_sportsbook = __esm({
             }
             if (existingTenant && (existingTenant.name !== args.operatorName || existingTenant.defaultTimezone !== args.timezone)) throw new Error("ONBOARDING_CONFLICT");
             const tenant4 = existingTenant ?? await tx.tenant.create({ data: { name: args.operatorName, slug: args.slug, status: "ACTIVE", defaultTimezone: args.timezone } });
+            await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenant4.id}, true)`;
+            if (!actor.tenantId) {
+              const claimed = await tx.$queryRaw`SELECT claim_operator_tenant(${actor.id}, ${tenant4.id}) AS claimed`;
+              if (Number(claimed[0]?.claimed) !== 1) throw new Error("ONBOARDING_TENANT_MISMATCH");
+            }
             const existingBrand = await tx.brand.findFirst({ where: { tenantId: tenant4.id } });
             if (existingBrand && (existingBrand.domain !== args.domain || existingBrand.name !== args.brandName)) throw new Error("ONBOARDING_CONFLICT");
             const brand = existingBrand ?? await tx.brand.create({ data: { tenantId: tenant4.id, name: args.brandName, domain: args.domain, defaultLocale: "en", logoIcon: DEFAULT_STORE_LOGO_ICON, logoColor: DEFAULT_STORE_LOGO_COLOR, status: "ACTIVE" } });
@@ -3078,13 +3594,13 @@ var init_sportsbook = __esm({
             if (Number(currency.exponent) !== Number(args.currencyExponent)) throw new Error("CURRENCY_EXPONENT_CONFLICT");
             if (currency.status !== "ACTIVE") throw new Error("CURRENCY_NOT_ACTIVE");
             if (!await tx.tenantCurrency.findFirst({ where: { tenantId: tenant4.id, currencyId: currency.id } })) await tx.tenantCurrency.create({ data: { tenantId: tenant4.id, currencyId: currency.id, depositsEnabled: true, withdrawalsEnabled: true, wageringEnabled: true, defaultForBrand: true, status: "ACTIVE" } });
-            if (!await tx.brandLocale.findFirst({ where: { tenantId: tenant4.id, brandId: brand.id, locale: "en-US" } })) await tx.brandLocale.create({ data: { tenantId: tenant4.id, brandId: brand.id, locale: "en-US", language: "en", timezone: args.timezone, termsVersion: "terms-v1", termsContentHash: evidenceHash({ type: "TERMS", version: "terms-v1" }), default: true, status: "ACTIVE" } });
+            if (!await tx.brandLocale.findFirst({ where: { tenantId: tenant4.id, brandId: brand.id, locale: LIONBET_DEFAULT_LOCALE } })) await tx.brandLocale.create({ data: { tenantId: tenant4.id, brandId: brand.id, locale: LIONBET_DEFAULT_LOCALE, language: "en", timezone: args.timezone, termsVersion: "terms-v1", termsContentHash: evidenceHash({ type: "TERMS", version: "terms-v1" }), default: true, status: "ACTIVE" } });
             if (!await tx.operatorChannel.findFirst({ where: { tenantId: tenant4.id, key: "web" } })) await tx.operatorChannel.create({ data: { tenantId: tenant4.id, legalEntityId: legalEntity.id, operatorJurisdictionId: operatorJurisdiction.id, brandId: brand.id, key: "web", type: "WEB", status: "ACTIVE", capabilities: { channel: "web" } } });
-            for (const [key2, value, type] of [["currency", args.currency, "STRING"], ["currencyExponent", args.currencyExponent, "INTEGER"], ["houseRules", { straightFixedOdds: true, inPlay: true, parlay: true, system: true, roundRobin: true, teaser: true, eachWay: true, cashOut: true, partialAcceptance: true }, "JSON"], ["maxStakeMinor", "100000", "MONEY"], ["maxPayoutMinor", "1000000", "MONEY"], ["liveDelayMs", 3e3, "INTEGER"], ["minimumAge", 18, "INTEGER"], ["priceChangeConsent", ["EXACT", "ACCEPT_BETTER", "ACCEPT_WITHIN_TOLERANCE"], "JSON"]]) if (!await tx.configValue.findFirst({ where: { tenantId: tenant4.id, key: key2 } })) await tx.configValue.create({ data: { tenantId: tenant4.id, key: key2, value, valueType: type, scopeType: "TENANT", scopeId: tenant4.id, policyVersion: "operator-v1", effectiveFrom: /* @__PURE__ */ new Date() } });
+            for (const [key2, value, type] of [["currency", args.currency, "STRING"], ["currencyExponent", args.currencyExponent, "INTEGER"], ["houseRules", { ...LIONBET_HOUSE_RULES_CONFIG }, "JSON"], ["maxStakeMinor", "100000", "MONEY"], ["maxPayoutMinor", "1000000", "MONEY"], ["liveDelayMs", 3e3, "INTEGER"], ["minimumAge", 18, "INTEGER"], ["priceChangeConsent", ["EXACT", "ACCEPT_BETTER", "ACCEPT_WITHIN_TOLERANCE"], "JSON"]]) if (!await tx.configValue.findFirst({ where: { tenantId: tenant4.id, key: key2 } })) await tx.configValue.create({ data: { tenantId: tenant4.id, key: key2, value, valueType: type, scopeType: "TENANT", scopeId: tenant4.id, policyVersion: "operator-v1", effectiveFrom: /* @__PURE__ */ new Date() } });
             for (const [key2, valueType, mergeStrategy, description] of [["maxStakeMinor", "MONEY", "MIN", "Maximum accepted stake"], ["maxPayoutMinor", "MONEY", "MIN", "Maximum contractual payout"], ["liveDelayMs", "INTEGER", "MAX", "Minimum live acceptance delay"], ["wagerStructures", "JSON", "DENY_WINS", "Permitted wager structures"], ["minimumAge", "INTEGER", "MAX", "Minimum customer age"]]) if (!await tx.configDefinition.findFirst({ where: { tenantId: tenant4.id, key: key2 } })) await tx.configDefinition.create({ data: { tenantId: tenant4.id, key: key2, valueType, mergeStrategy, allowedScopes: ["TENANT", "JURISDICTION", "BRAND"], validationSchema: {}, secret: false, description } });
             if (!await tx.jurisdictionPolicyVersion.findFirst({ where: { tenantId: tenant4.id, jurisdictionId: jurisdiction.id, version: 1 } })) await tx.jurisdictionPolicyVersion.create({ data: { tenantId: tenant4.id, jurisdictionId: jurisdiction.id, version: 1, authorityCitation: "UNCONFIGURED-EXTERNAL-GATE", policyDocument: { source: "onboarding", productionActivation: false }, effectiveFrom: /* @__PURE__ */ new Date(), status: "DRAFT", evidenceHash: evidenceHash({ jurisdiction: args.jurisdictionCode, source: "onboarding" }) } });
-            for (const rule of [{ name: "house-rules", sportKey: "", rules: { structures: ["STRAIGHT", "PARLAY", "SYSTEM", "ROUND_ROBIN", "TEASER", "EACH_WAY"], cashOut: true, deadHeat: true, push: true, void: true, partialAcceptance: true, taxPolicy: "NONE", currencyExponent: Number(args.currencyExponent) } }, { name: "teaser:6", sportKey: "football", rules: { points: "6", decimalOdds: "1.91", approvedFor: ["spread", "total"] } }]) if (!await tx.houseRuleVersion.findFirst({ where: { tenantId: tenant4.id, name: rule.name, version: 1 } })) await tx.houseRuleVersion.create({ data: { tenantId: tenant4.id, name: rule.name, version: 1, sportKey: rule.sportKey, marketDefinitionKey: "", rules: rule.rules, semanticHash: evidenceHash(rule), effectiveFrom: /* @__PURE__ */ new Date(), status: "ACTIVE" } });
-            for (const flag of [{ key: "wagering.full-structures", description: "Parlay, system, round-robin, teaser and each-way wagers" }, { key: "wagering.cashout", description: "Customer cash-out offers" }, { key: "wagering.promotions", description: "Restricted-value promotions" }]) if (!await tx.featureFlag.findFirst({ where: { tenantId: tenant4.id, key: flag.key, scopeType: "TENANT", scopeId: tenant4.id } })) await tx.featureFlag.create({ data: { tenantId: tenant4.id, key: flag.key, description: flag.description, enabled: true, scopeType: "TENANT", scopeId: tenant4.id, safeDefault: false, ownerId: context.session.itemId } });
+            for (const rule of [{ name: "house-rules", sportKey: "", rules: lionbetDefaultHouseRules(args.currencyExponent) }]) if (!await tx.houseRuleVersion.findFirst({ where: { tenantId: tenant4.id, name: rule.name, version: 1 } })) await tx.houseRuleVersion.create({ data: { tenantId: tenant4.id, name: rule.name, version: 1, sportKey: rule.sportKey, marketDefinitionKey: "", rules: rule.rules, semanticHash: evidenceHash(rule), effectiveFrom: /* @__PURE__ */ new Date(), status: "ACTIVE" } });
+            for (const flag of LIONBET_ONBOARDING_FEATURE_FLAGS) if (!await tx.featureFlag.findFirst({ where: { tenantId: tenant4.id, key: flag.key, scopeType: "TENANT", scopeId: tenant4.id } })) await tx.featureFlag.create({ data: { tenantId: tenant4.id, key: flag.key, description: flag.description, enabled: flag.enabled, scopeType: "TENANT", scopeId: tenant4.id, safeDefault: false, ownerId: context.session.itemId } });
             for (const p2 of fixture.providers) if (!await tx.providerConnection.findFirst({ where: { tenantId: tenant4.id, adapterId: p2.adapterId } })) await tx.providerConnection.create({ data: { tenantId: tenant4.id, adapterId: p2.adapterId, adapterVersion: "1.0.0", configReference: `house:${p2.kind}`, capabilities: { kind: p2.kind }, certificationStatus: "INTERNAL", status: "ACTIVE" } });
             await ensureOnboardingCatalogRoots(tx, tenant4.id, args.timezone);
             for (const definition of [{ key: "match-result", name: "Match result", family: "MATCH_RESULT" }, { key: "moneyline", name: "Moneyline", family: "MONEYLINE" }, { key: "spread", name: "Point spread", family: "SPREAD" }, { key: "total", name: "Total", family: "TOTAL" }]) if (!await tx.marketDefinition.findFirst({ where: { tenantId: tenant4.id, key: definition.key, version: 1 } })) await tx.marketDefinition.create({ data: { tenantId: tenant4.id, key: definition.key, name: definition.name, sportKey: "*", parametersSchema: { line: definition.key === "spread" || definition.key === "total" }, gradingRuleFamily: definition.family, allowedPhases: ["PREMATCH", "LIVE"], status: "ACTIVE", version: 1 } });
@@ -3109,19 +3625,21 @@ var init_sportsbook = __esm({
             await appendAudit(tx, tenant4.id, context.session.itemId, "operator.onboarded", "Tenant", tenant4.id, "OPERATOR_ONBOARDING", { fixtureHash: fixture.fixtureHash, brandId: brand.id });
             return { tenantId: tenant4.id, brandId: brand.id };
           });
-          await ensurePromotionsThenComplete(
-            () => ensureStarterPromotions(context.prisma, applied.tenantId),
-            async () => {
-              const completeHash = evidenceHash({ fixtureHash: fixture.fixtureHash, stage: "PROMOTIONS" });
-              const pendingHash = evidenceHash({ fixtureHash: fixture.fixtureHash, stage: "PROMOTIONS", provisioning: "PENDING" });
-              const completed = await context.prisma.onboardingProgress.updateMany({ where: { tenantId: applied.tenantId, stage: "PROMOTIONS", status: "PENDING", evidenceHash: pendingHash }, data: { status: "COMPLETE", evidenceHash: completeHash, completedAt: /* @__PURE__ */ new Date(), details: {} } });
-              if (completed.count === 1) return;
-              const existing = await context.prisma.onboardingProgress.findFirst({ where: { tenantId: applied.tenantId, stage: "PROMOTIONS", status: "COMPLETE", evidenceHash: completeHash }, select: { id: true } });
-              if (!existing) throw new Error("ONBOARDING_PROMOTIONS_PROGRESS_NOT_PENDING");
-            }
-          );
-          await ensureOnboardingCatalogEvents(context.prisma, applied.tenantId, context.session.itemId, appendAudit);
-          await context.prisma.user.updateMany({ where: { id: context.session.itemId, tenantId: applied.tenantId }, data: { onboardingStatus: "completed" } });
+          await runWithTenantScope(applied.tenantId, async () => {
+            await ensurePromotionsThenComplete(
+              () => ensureStarterPromotions(context.prisma, applied.tenantId),
+              async () => {
+                const completeHash = evidenceHash({ fixtureHash: fixture.fixtureHash, stage: "PROMOTIONS" });
+                const pendingHash = evidenceHash({ fixtureHash: fixture.fixtureHash, stage: "PROMOTIONS", provisioning: "PENDING" });
+                const completed = await context.prisma.onboardingProgress.updateMany({ where: { tenantId: applied.tenantId, stage: "PROMOTIONS", status: "PENDING", evidenceHash: pendingHash }, data: { status: "COMPLETE", evidenceHash: completeHash, completedAt: /* @__PURE__ */ new Date(), details: {} } });
+                if (completed.count === 1) return;
+                const existing = await context.prisma.onboardingProgress.findFirst({ where: { tenantId: applied.tenantId, stage: "PROMOTIONS", status: "COMPLETE", evidenceHash: completeHash }, select: { id: true } });
+                if (!existing) throw new Error("ONBOARDING_PROMOTIONS_PROGRESS_NOT_PENDING");
+              }
+            );
+            await ensureOnboardingCatalogEvents(context.prisma, applied.tenantId, context.session.itemId, appendAudit);
+            await context.prisma.user.updateMany({ where: { id: context.session.itemId, tenantId: applied.tenantId }, data: { onboardingStatus: "completed" } });
+          });
           return { version: fixture.version, fixtureHash: fixture.fixtureHash, payload: JSON.stringify({ ...fixture, fullProduct: { tenantId: applied.tenantId, brandId: applied.brandId, structures: ["STRAIGHT", "PARLAY", "SYSTEM", "ROUND_ROBIN", "TEASER", "EACH_WAY"], cashOut: true, promotions: true, inPlay: true } }) };
         },
         createCatalogEvent: async (_r, a, context) => {
@@ -3179,7 +3697,7 @@ var init_sportsbook = __esm({
               const latest = await tx.priceSnapshot.findFirst({ where: { tenantId, selectionId }, orderBy: { receivedAt: "desc" }, select: { sequence: true } });
               const sequence = String((Number.parseInt(latest?.sequence ?? "0", 10) || 0) + 1);
               const payload = { source: "TRADER", marketId: market.id, selectionId, decimalOdds, line, sequence, actorId: context.session.itemId };
-              const envelope = await tx.rawEnvelope.create({ data: { tenantId, providerConnectionId: provider.id, direction: "INBOUND", externalId: `trader:${(0, import_node_crypto5.randomUUID)()}`, schemaVersion: "house.v1", payload, payloadHash: evidenceHash(payload), receivedAt: now } });
+              const envelope = await tx.rawEnvelope.create({ data: { tenantId, providerConnectionId: provider.id, direction: "INBOUND", externalId: `trader:${(0, import_node_crypto6.randomUUID)()}`, schemaVersion: "house.v1", payload, payloadHash: evidenceHash(payload), receivedAt: now } });
               await tx.priceSnapshot.create({ data: { tenantId, selectionId, providerConnectionId: provider.id, decimalOdds, line, sequence, effectiveAt: now, receivedAt: now, rawEnvelopeId: envelope.id, status: "OPEN" } });
             }
             await appendAudit(tx, tenantId, context.session.itemId, "market.priced", "Market", market.id, "TRADER_PRICE", { selections: entries.length });
@@ -3212,6 +3730,24 @@ var init_sportsbook = __esm({
             return true;
           });
         },
+        // A finished or cancelled game with no open bets can be taken off the working staff lists (test fixtures, mistakes). Nothing is deleted: results, bets, money and audit stay, and a search or the Hidden tab still finds it.
+        hideEvent: async (_r, a, context) => {
+          const tenantId = await requireTenant(context, "canTrade");
+          const reason = String(a.reason ?? "").trim();
+          if (reason.length < 5) throw new Error("REASON_REQUIRED");
+          return context.prisma.$transaction(async (tx) => {
+            await assertCurrentActor(tx, context, tenantId, "canTrade");
+            const event = await tx.event.findFirst({ where: { id: a.eventId, tenantId } });
+            if (!event) throw new Error("NOT_FOUND");
+            if (event.hiddenAt) throw new Error("EVENT_ALREADY_HIDDEN");
+            if (!["ENDED", "CANCELLED"].includes(String(event.status))) throw new Error("EVENT_STILL_ACTIVE");
+            const openBets = await tx.wagerLeg.count({ where: { tenantId, eventKey: event.id, wager: { status: { in: ["PENDING", "DELAYED", "ACCEPTED", "OPEN", "PARTIALLY_CASHED_OUT", "GRADED"] } } } });
+            if (openBets) throw new Error("EVENT_HAS_OPEN_BETS");
+            await tx.event.update({ where: { id: event.id }, data: { hiddenAt: /* @__PURE__ */ new Date(), hiddenReason: reason } });
+            await appendAudit(tx, tenantId, context.session.itemId, "event.hidden", "Event", event.id, reason, { name: event.name, status: event.status });
+            return true;
+          });
+        },
         enterEventResult: async (_r, a, context) => {
           const tenantId = await requireTenant(context, "canTrade");
           let payload;
@@ -3230,7 +3766,14 @@ var init_sportsbook = __esm({
             if (event.status === "CANCELLED" || new Date(event.startAt).getTime() > Date.now()) throw new Error("EVENT_NOT_STARTED");
             for (const fact of canonical2.facts) {
               const market = await tx.market.findFirst({ where: { id: fact.marketKey, tenantId, eventId: event.id } });
-              if (market?.status === "OPEN") throw new Error("MARKET_STILL_OPEN");
+              if (market?.status === "OPEN") {
+                assertMarketTransition(market.status, "CLOSED");
+                const closed = await tx.market.updateMany({ where: { id: market.id, tenantId, status: "OPEN", version: market.version }, data: { status: "CLOSED", version: Number(market.version ?? 0) + 1 } });
+                if (closed.count !== 1) throw new Error("STALE_MARKET_STATE");
+                market.status = "CLOSED";
+                await tx.tradingStatusChange.create({ data: { tenantId, scopeType: "MARKET", scopeId: market.id, fromStatus: "OPEN", toStatus: "CLOSED", reason: "Closed when the result was entered", source: "OPERATOR", actorId: context.session.itemId, effectiveAt: /* @__PURE__ */ new Date() } });
+                await appendAudit(tx, tenantId, context.session.itemId, "market.closed", "Market", market.id, "Closed when the result was entered", { from: "OPEN", to: "CLOSED" });
+              }
               const selections = market ? await tx.selection.findMany({ where: { tenantId, marketId: market.id, key: fact.selectionKey }, take: 2 }) : [];
               if (!market || selections.length !== 1) throw new Error("CANONICAL_RESULT_SUBJECT_SCOPE_MISMATCH");
             }
@@ -3292,6 +3835,8 @@ var init_sportsbook = __esm({
             const approval = await tx.approvalRequest.findFirst({ where: { id: a.approvalId, tenantId, action: "APPROVE_RESULT", payloadHash, status: "APPROVED" } });
             if (!approval || !approval.approverId || approval.approverId === approval.requesterId) throw new Error("DUAL_CONTROL_REQUIRED");
             if (approval.expiresAt && new Date(approval.expiresAt) <= /* @__PURE__ */ new Date()) throw new Error("APPROVAL_EXPIRED");
+            const used = await tx.approvalRequest.updateMany({ where: { id: approval.id, tenantId, consumedAt: null }, data: { consumedAt: /* @__PURE__ */ new Date(), consumedById: context.session.itemId, consumedKey: `result:${result.id}` } });
+            if (used.count !== 1) throw new Error("APPROVAL_ALREADY_USED");
             await tx.resultVersion.updateMany({ where: { tenantId, eventId: result.eventId, status: "APPROVED" }, data: { status: "SUPERSEDED" } });
             await tx.resultVersion.update({ where: { id: result.id }, data: { status: "APPROVED", approvedAt: /* @__PURE__ */ new Date() } });
             await appendAudit(tx, tenantId, context.session.itemId, "result.approved", "ResultVersion", result.id, a.reason, { approvalId: approval.id, payloadHash });
@@ -3447,10 +3992,10 @@ var init_sportsbook = __esm({
           });
         },
         reviewAMLCase: async (_r, a, context) => {
-          const tenantId = await requireTenant(context, "canManageCompliance");
+          const tenantId = await requireTenant(context, "canManageAml");
           if (!["OPEN", "REVIEW", "CLOSED"].includes(a.status) || !["LOW", "MEDIUM", "HIGH"].includes(a.riskBand)) throw new Error("INVALID_AML_STATE");
           return context.prisma.$transaction(async (tx) => {
-            await assertCurrentActor(tx, context, tenantId, "canManageCompliance");
+            await assertCurrentActor(tx, context, tenantId, "canManageAml");
             await requireScopedPlayer(tx, tenantId, a.playerId);
             const existing = await tx.aMLCase.findFirst({ where: { tenantId, playerId: a.playerId, status: { not: "CLOSED" } }, orderBy: { createdAt: "desc" } });
             const aml = existing ? await tx.aMLCase.update({ where: { id: existing.id }, data: { status: a.status, riskBand: a.riskBand, ownerId: context.session.itemId, restrictedEvidence: { reason: a.reason } } }) : await tx.aMLCase.create({ data: { tenantId, playerId: a.playerId, status: a.status, riskBand: a.riskBand, ownerId: context.session.itemId, restrictedEvidence: { reason: a.reason } } });
@@ -3742,14 +4287,14 @@ var init_sportsbook = __esm({
         },
         applyApprovedOperatorAdmission: async (_r, a, context) => {
           const tenantId = await requireTenant(context, "canManagePeople"), email = String(a.email ?? "").trim().toLowerCase(), name = String(a.name ?? "").trim(), emailHash = evidenceHash(email), action = `OPERATOR_ADMISSION:${emailHash}:${a.roleId}`, payloadHash = evidenceHash({ action: "OPERATOR_ADMISSION", name, email, roleId: a.roleId });
-          const token = (0, import_node_crypto6.randomBytes)(32).toString("base64url");
+          const token = (0, import_node_crypto7.randomBytes)(32).toString("base64url");
           const userId = await context.transaction(async (txContext) => {
             const approval = await consumeApproval(txContext.prisma, context, { tenantId, capability: "canManagePeople", approvalId: a.approvalId, action, payloadHash });
             if (approval.replay) throw new Error("APPROVAL_ALREADY_CONSUMED");
             const role = await txContext.prisma.role.findFirst({ where: { id: a.roleId, tenantId } });
             if (!role) throw new Error("Not found");
             if (await txContext.prisma.user.findUnique({ where: { email } })) throw new Error("OPERATOR_EMAIL_UNAVAILABLE");
-            const user = await txContext.sudo().query.User.createOne({ data: { tenant: { connect: { id: tenantId } }, role: { connect: { id: role.id } }, name, email, password: (0, import_node_crypto6.randomBytes)(32).toString("base64url") }, query: "id" });
+            const user = await txContext.sudo().query.User.createOne({ data: { tenant: { connect: { id: tenantId } }, role: { connect: { id: role.id } }, name, email, password: (0, import_node_crypto7.randomBytes)(32).toString("base64url") }, query: "id" });
             await txContext.prisma.user.update({ where: { id: user.id }, data: { passwordResetToken: evidenceHash(token), passwordResetIssuedAt: /* @__PURE__ */ new Date(), passwordResetRedeemedAt: null } });
             await txContext.prisma.roleGrant.create({ data: { tenantId, userId: user.id, roleId: role.id, scope: { tenantId, approvalId: approval.id, admission: true }, effectiveFrom: /* @__PURE__ */ new Date(), status: "ACTIVE" } });
             await appendAudit(txContext.prisma, tenantId, context.session.itemId, "operator.admitted", "User", user.id, "DUAL_APPROVED", { approvalId: approval.id, roleId: role.id, emailHash });
@@ -3882,17 +4427,71 @@ var init_sportsbook = __esm({
   }
 });
 
-// features/sportsbook/domain/artifact-delivery-contract.ts
-function assertArtifactDeliveryHasHandler(eventType) {
-  if (typeof eventType !== "string" || unavailableArtifactEvents.has(eventType)) {
-    throw new Error(`ARTIFACT_DELIVERY_NOT_IMPLEMENTED:${String(eventType)}`);
+// features/sportsbook/operations/data-export.ts
+async function buildDataExport(prisma, tenantId, type, from, to) {
+  const window = { gte: from, lte: to };
+  const currencies = await prisma.tenantCurrency.findMany({ where: { tenantId }, include: { currency: true }, take: 100 });
+  const exponents = new Map(currencies.filter((row) => row.currency?.code).map((row) => [String(row.currency.code), Number(row.currency.exponent ?? 2)]));
+  const amount = (minor2, currency) => {
+    const digits = String(minor2 ?? "").trim();
+    if (!/^-?\d+$/.test(digits)) return "";
+    const exponent = exponents.get(String(currency ?? "")) ?? 2, negative = digits.startsWith("-"), body = digits.replace("-", "").padStart(exponent + 1, "0");
+    return `${negative ? "-" : ""}${exponent ? `${body.slice(0, -exponent)}.${body.slice(-exponent)}` : body}`;
+  };
+  const take = EXPORT_ROW_LIMIT + 1;
+  let header = [], rows = [];
+  if (type === "AUDIT") {
+    const [items, staff] = await Promise.all([prisma.auditEvent.findMany({ where: { tenantId, createdAt: window }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take }), prisma.user.findMany({ where: { tenantId }, select: { id: true, name: true } })]);
+    const names = new Map(staff.map((user) => [user.id, user.name || ""]));
+    header = ["Recorded (UTC)", "Action", "Staff member", "Record type", "Record id", "Reason", "Record hash", "Previous hash"];
+    rows = items.map((item) => [item.createdAt, item.action, names.get(item.actorId) || (item.actorId ? item.actorId : "System"), item.targetType, item.targetId, item.reason, item.hash, item.previousHash]);
+  } else if (type === "WAGERS" || type === "REGULATORY") {
+    const where = type === "WAGERS" ? { tenantId, createdAt: window } : { tenantId, from_Settlement_wager: { some: { createdAt: window } } };
+    const items = await prisma.wager.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take, include: { from_Settlement_wager: { orderBy: { version: "desc" }, take: 1 } } });
+    header = ["Bet", "Account", "Placed (UTC)", "Type", "State", "Currency", "Stake", "Possible return", "Outcome", "Paid", "Tax", "Settled (UTC)"];
+    rows = items.map((item) => {
+      const settled = item.from_Settlement_wager[0];
+      return [betReference(item.id), accountNumber(item.playerId), item.createdAt, words(item.structure), words(item.status), item.currency, amount(item.stakeMinor, item.currency), amount(item.potentialReturnMinor, item.currency), settled ? words(displaySettlementOutcome(settled.outcome, item.stakeMinor, settled.payoutMinor)) : "", settled ? amount(settled.payoutMinor, item.currency) : "", settled ? amount(settled.taxMinor, item.currency) : "", settled?.createdAt ?? ""];
+    });
+  } else if (type === "FINANCE") {
+    const items = await prisma.journalEntry.findMany({ where: { tenantId, transaction: { is: { tenantId, effectiveAt: window } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take, include: { transaction: true, account: true } });
+    header = ["Effective (UTC)", "Journal", "Journal type", "Journal state", "Ledger account", "Customer account", "Side", "Currency", "Amount"];
+    rows = items.map((item) => [item.transaction?.effectiveAt, item.transactionId, words(item.transaction?.type), words(item.transaction?.status), words(item.account?.key), item.account?.playerId ? accountNumber(item.account.playerId) : "", words(item.side), item.currency, amount(item.amountMinor, item.currency)]);
+  } else if (type === "CUSTOMERS") {
+    const items = await prisma.player.findMany({ where: { tenantId, createdAt: window }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take, include: { from_CustomerCredential_player: { select: { emailMasked: true }, orderBy: { createdAt: "asc" }, take: 1 } } });
+    header = ["Account", "Sign-in email (masked)", "Joined (UTC)", "Account state", "Identity check", "Risk band", "Language", "Time zone", "Marketing allowed"];
+    rows = items.map((item) => [accountNumber(item.id), item.from_CustomerCredential_player[0]?.emailMasked ?? "", item.createdAt, words(item.status), words(item.kycStatus), words(item.riskBand), item.locale, item.timezone, item.marketingAllowed ? "yes" : "no"]);
+  } else {
+    const items = await prisma.customerPrivacyRequest.findMany({ where: { tenantId, requestedAt: window }, orderBy: [{ requestedAt: "asc" }, { id: "asc" }], take });
+    header = ["Account", "Request", "State", "Requested (UTC)", "Due (UTC)", "Completed (UTC)", "Decision"];
+    rows = items.map((item) => [accountNumber(item.playerId), words(item.type), words(item.status), item.requestedAt, item.dueAt, item.completedAt, item.decisionReason]);
   }
+  if (rows.length > EXPORT_ROW_LIMIT) throw new Error("EXPORT_TOO_LARGE");
+  const csv = [header, ...rows].map((line) => line.map(cell).join(",")).join("\r\n") + "\r\n";
+  return { csv, rowCount: rows.length, contentHash: (0, import_node_crypto8.createHash)("sha256").update(csv).digest("hex") };
 }
-var unavailableArtifactEvents;
-var init_artifact_delivery_contract = __esm({
-  "features/sportsbook/domain/artifact-delivery-contract.ts"() {
+var import_node_crypto8, EXPORT_TYPES, EXPORT_ROW_LIMIT, EXPORT_CLASSIFICATION, cell, words;
+var init_data_export = __esm({
+  "features/sportsbook/operations/data-export.ts"() {
     "use strict";
-    unavailableArtifactEvents = /* @__PURE__ */ new Set(["report.generate", "export.requested.v1"]);
+    init_settlement_outcome();
+    import_node_crypto8 = require("node:crypto");
+    init_references();
+    EXPORT_TYPES = ["AUDIT", "WAGERS", "FINANCE", "CUSTOMERS", "REGULATORY", "PRIVACY"];
+    EXPORT_ROW_LIMIT = 5e4;
+    EXPORT_CLASSIFICATION = {
+      AUDIT: "INTERNAL",
+      WAGERS: "CONFIDENTIAL",
+      FINANCE: "RESTRICTED_FINANCIAL",
+      CUSTOMERS: "RESTRICTED_PII",
+      REGULATORY: "RESTRICTED_REGULATORY",
+      PRIVACY: "RESTRICTED_PII"
+    };
+    cell = (value) => {
+      const text9 = value === null || value === void 0 ? "" : value instanceof Date ? value.toISOString() : String(value);
+      return /[",\n\r]/.test(text9) ? `"${text9.replaceAll('"', '""')}"` : text9;
+    };
+    words = (value) => String(value ?? "").replaceAll("_", " ").toLowerCase();
   }
 });
 
@@ -3923,11 +4522,11 @@ async function validateWebhookDestination(raw) {
   if (!allowlist.includes(url.hostname.toLowerCase())) throw new Error("WEBHOOK_HOST_NOT_ALLOWLISTED");
   return url;
 }
-var import_node_crypto7, import_node_net, import_promises, import_node_https, MAX_WEBHOOK_PAYLOAD_BYTES, DNS_DEADLINE_MS, nonPublic, privateIp, bareHost;
+var import_node_crypto9, import_node_net, import_promises, import_node_https, MAX_WEBHOOK_PAYLOAD_BYTES, DNS_DEADLINE_MS, nonPublic, privateIp, bareHost;
 var init_webhook_egress = __esm({
   "features/sportsbook/adapters/webhook-egress.ts"() {
     "use strict";
-    import_node_crypto7 = require("node:crypto");
+    import_node_crypto9 = require("node:crypto");
     import_node_net = require("node:net");
     import_promises = require("node:dns/promises");
     import_node_https = require("node:https");
@@ -3952,11 +4551,11 @@ function installedHouseAdapter(connection, webhookSecret) {
   if (connection.adapterId !== adapter.manifest().id || connection.certificationStatus !== "INTERNAL" || connection.configReference !== `house:${kind}`) return null;
   return adapter;
 }
-var import_node_crypto8, HOUSE_KINDS, HOUSE_ENVELOPE_SCHEMA, HouseAdapter;
+var import_node_crypto10, HOUSE_KINDS, HOUSE_ENVELOPE_SCHEMA, HouseAdapter;
 var init_internal = __esm({
   "features/sportsbook/adapters/internal.ts"() {
     "use strict";
-    import_node_crypto8 = require("node:crypto");
+    import_node_crypto10 = require("node:crypto");
     HOUSE_KINDS = ["sports", "results", "kyc", "aml", "geo", "payments", "messaging", "analytics", "tax", "reporting", "integrity", "affiliates", "pam"];
     HOUSE_ENVELOPE_SCHEMA = "house.v1";
     HouseAdapter = class {
@@ -3994,16 +4593,16 @@ var init_internal = __esm({
         return this.results.get(externalRef) ?? { status: "PENDING", externalRef };
       }
       /** `binding` (tenant + installation id) is covered by the MAC so signed bytes cannot be replayed against another installation. */
-      sign(raw, timestamp7, binding) {
-        const mac = (0, import_node_crypto8.createHmac)("sha256", this.webhookSecret).update(timestamp7).update(".");
+      sign(raw, timestamp8, binding) {
+        const mac = (0, import_node_crypto10.createHmac)("sha256", this.webhookSecret).update(timestamp8).update(".");
         if (binding !== void 0) mac.update(binding).update(".");
         return mac.update(raw).digest("hex");
       }
       verifyWebhook(raw, headers, binding) {
-        const timestamp7 = headers.get("x-openfront-timestamp") ?? "";
+        const timestamp8 = headers.get("x-openfront-timestamp") ?? "";
         const supplied = headers.get("x-openfront-signature") ?? "";
-        const expected = this.sign(raw, timestamp7, binding);
-        if (!supplied || supplied.length !== expected.length || !(0, import_node_crypto8.timingSafeEqual)(Buffer.from(supplied), Buffer.from(expected))) return { valid: false, reason: "INVALID_SIGNATURE" };
+        const expected = this.sign(raw, timestamp8, binding);
+        if (!supplied || supplied.length !== expected.length || !(0, import_node_crypto10.timingSafeEqual)(Buffer.from(supplied), Buffer.from(expected))) return { valid: false, reason: "INVALID_SIGNATURE" };
         try {
           return { valid: true, event: JSON.parse(Buffer.from(raw).toString()) };
         } catch {
@@ -4023,13 +4622,270 @@ var init_internal = __esm({
   }
 });
 
+// features/sportsbook/adapters/the-odds-api.ts
+function normaliseOdds(body) {
+  if (!Array.isArray(body)) throw new Error("BAD_PROVIDER_PAYLOAD");
+  return body.flatMap((e) => (e.bookmakers ?? []).flatMap((b) => (b.markets ?? []).flatMap((m) => (m.outcomes ?? []).filter((o) => Number.isFinite(o.price) && o.price > 1).map((o) => ({
+    externalEventId: e.id,
+    sport: e.sport_key,
+    startsAt: e.commence_time,
+    home: e.home_team,
+    away: e.away_team,
+    bookmaker: b.key,
+    market: m.key,
+    selection: o.name,
+    line: o.point,
+    decimalOdds: o.price,
+    updatedAt: m.last_update ?? b.last_update
+  })))));
+}
+async function fetchOdds(sport, apiKey = process.env.THE_ODDS_API_KEY, get = fetch) {
+  if (!apiKey) throw new Error("ODDS_API_KEY_MISSING");
+  const url = `https://api.the-odds-api.com/v4/sports/${encodeURIComponent(sport)}/odds/?regions=uk&markets=h2h&oddsFormat=decimal`;
+  const res = await get(url, { headers: { "x-api-key": apiKey }, signal: AbortSignal.timeout(1e4) });
+  if (!res.ok) throw new Error(`ODDS_API_HTTP_${res.status}`);
+  return { prices: normaliseOdds(await res.json()), creditsRemaining: res.headers.get("x-requests-remaining") };
+}
+var init_the_odds_api = __esm({
+  "features/sportsbook/adapters/the-odds-api.ts"() {
+    "use strict";
+  }
+});
+
+// features/sportsbook/adapters/installation-revision.ts
+var providerInstallationRevision;
+var init_installation_revision = __esm({
+  "features/sportsbook/adapters/installation-revision.ts"() {
+    "use strict";
+    init_engine();
+    providerInstallationRevision = (connection) => evidenceHash({ connectionId: connection.id, adapterId: connection.adapterId ?? "", adapterVersion: connection.adapterVersion ?? "", configReference: connection.configReference ?? "" });
+  }
+});
+
+// features/sportsbook/adapters/the-odds-api-sync.ts
+function referenceBookmaker(configReference) {
+  const match = /^the-odds-api:(.+)$/.exec(configReference ?? "");
+  return match && BOOKMAKER_KEY.test(match[1]) ? match[1] : null;
+}
+function canonicalOdds(value) {
+  if (!Number.isFinite(value) || value <= 1) return null;
+  const text9 = String(value);
+  return /^\d{1,12}(\.\d{1,8})?$/.test(text9) ? text9 : null;
+}
+function planPrices(prices, bookmaker, now, maxAgeMs = DEFAULT_MAX_AGE_MS) {
+  const planned = [], skipped = [];
+  for (const p2 of prices) {
+    const id = externalSelectionId(p2);
+    if (p2.bookmaker !== bookmaker) {
+      skipped.push({ externalSelectionId: id, reason: "OTHER_BOOKMAKER" });
+      continue;
+    }
+    const updated = instant(p2.updatedAt), starts = instant(p2.startsAt);
+    if (!updated || !starts || updated.getTime() > now.getTime() + 6e4) {
+      skipped.push({ externalSelectionId: id, reason: "BAD_TIMESTAMP" });
+      continue;
+    }
+    if (starts.getTime() <= now.getTime()) {
+      skipped.push({ externalSelectionId: id, reason: "STARTED" });
+      continue;
+    }
+    if (now.getTime() - updated.getTime() > maxAgeMs) {
+      skipped.push({ externalSelectionId: id, reason: "STALE" });
+      continue;
+    }
+    const odds = canonicalOdds(p2.decimalOdds);
+    if (!odds) {
+      skipped.push({ externalSelectionId: id, reason: "BAD_ODDS" });
+      continue;
+    }
+    planned.push({ externalSelectionId: id, decimalOdds: odds, line: p2.line === void 0 || p2.line === null ? "" : String(p2.line), effectiveAt: p2.updatedAt, startsAt: p2.startsAt });
+  }
+  return { planned, skipped };
+}
+async function syncTheOddsApi(prisma, opts, deps) {
+  const { tenantId, connectionId, sport, actorId } = opts;
+  if (!SPORT_KEY.test(sport)) throw new Error("INVALID_SPORT_KEY");
+  const connection = await prisma.providerConnection.findFirst({ where: { id: connectionId, tenantId, adapterId: THE_ODDS_API_ADAPTER_ID, status: { in: ["ACTIVE", "DEGRADED"] } } });
+  if (!connection || String(connection.capabilities?.kind ?? "") !== "sports") throw new Error("ODDS_CONNECTION_NOT_ADMITTED");
+  const bookmaker = referenceBookmaker(connection.configReference);
+  if (!bookmaker) throw new Error("ODDS_REFERENCE_BOOKMAKER_NOT_CONFIGURED");
+  const now = deps.now ?? (() => /* @__PURE__ */ new Date());
+  const summary = { status: "HEALTHY", fetched: 0, applied: 0, unchanged: 0, duplicate: 0, quarantined: 0, failed: 0, unmapped: [], skipped: {}, creditsRemaining: null };
+  const started = Date.now();
+  let prices;
+  try {
+    const result = await fetchOdds(sport, deps.apiKey ?? process.env.THE_ODDS_API_KEY, deps.fetchImpl ?? fetch);
+    prices = result.prices;
+    summary.creditsRemaining = result.creditsRemaining;
+  } catch (error) {
+    summary.status = "DOWN";
+    summary.error = error instanceof Error ? error.message : "FETCH_FAILED";
+    await recordHealth(prisma, tenantId, connection.id, summary, Date.now() - started, sport, now());
+    return summary;
+  }
+  const latencyMs = Date.now() - started;
+  summary.fetched = prices.length;
+  const { planned, skipped } = planPrices(prices, bookmaker, now(), deps.maxAgeMs);
+  for (const s of skipped) summary.skipped[s.reason] = (summary.skipped[s.reason] ?? 0) + 1;
+  const mappings = planned.length ? await prisma.providerEntityMapping.findMany({
+    where: { tenantId, providerConnectionId: connection.id, entityType: SELECTION_ENTITY_TYPE, canonicalType: "Selection", status: "APPROVED", externalId: { in: planned.map((p2) => p2.externalSelectionId) } }
+  }) : [];
+  const selectionFor = new Map(mappings.map((m) => [m.externalId, m.canonicalId]));
+  const revision = providerInstallationRevision(connection);
+  for (const price of planned) {
+    const selectionId = selectionFor.get(price.externalSelectionId);
+    if (!selectionId) {
+      summary.unmapped.push(price.externalSelectionId);
+      continue;
+    }
+    try {
+      const outcome = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`price:${tenantId}:${selectionId}`}))`;
+        const latest = await tx.priceSnapshot.findFirst({ where: { tenantId, selectionId }, orderBy: { receivedAt: "desc" } });
+        if (latest && latest.providerConnectionId === connection.id && latest.decimalOdds === price.decimalOdds && (latest.line ?? "") === price.line) return "unchanged";
+        const messageKey = `${connection.id}:${price.externalSelectionId}:${price.effectiveAt}`;
+        if (await tx.inboxMessage.findFirst({ where: { tenantId, messageKey } })) return "duplicate";
+        const previous = latest && /^\d{1,30}$/.test(latest.sequence) ? BigInt(latest.sequence) : 0n;
+        const event = { id: messageKey, type: "sports.price.v1", occurredAt: price.effectiveAt, payload: { selectionId, sequence: String(previous + 1n), decimalOdds: price.decimalOdds, line: price.line, effectiveAt: price.effectiveAt, source: { bookmaker, externalSelectionId: price.externalSelectionId } } };
+        const envelope = await tx.rawEnvelope.create({ data: { tenantId, providerConnectionId: connection.id, direction: "INBOUND", externalId: messageKey, schemaVersion: THE_ODDS_API_ENVELOPE_SCHEMA, installationRevision: revision, payload: event, payloadHash: evidenceHash(event), receivedAt: now() } });
+        const inbox = await tx.inboxMessage.create({ data: { tenantId, rawEnvelopeId: envelope.id, messageKey, type: event.type, status: "PROCESSING", attempts: 1, availableAt: now() } });
+        const result = await deps.normalize(tx, { id: inbox.id, tenantId, type: event.type, rawEnvelopeId: envelope.id });
+        await deps.appendAudit(tx, tenantId, actorId, result.action, result.targetType, result.targetId, "ODDS_FEED_SYNC", { inboxMessageId: inbox.id, rawEnvelopeId: envelope.id, ...result.details });
+        await tx.inboxMessage.update({ where: { id: inbox.id }, data: { status: "COMPLETED" } });
+        return result.action === "sports.price_normalized" ? "applied" : result.action.includes("quarantine") ? "quarantined" : "duplicate";
+      }, { isolationLevel: "Serializable" });
+      summary[outcome]++;
+    } catch {
+      summary.failed++;
+    }
+  }
+  if (summary.failed || summary.quarantined || summary.unmapped.length) summary.status = "DEGRADED";
+  await recordHealth(prisma, tenantId, connection.id, summary, latencyMs, sport, now());
+  return summary;
+}
+async function recordHealth(prisma, tenantId, connectionId, summary, latencyMs, sport, checkedAt) {
+  const attempted = summary.applied + summary.failed + summary.quarantined;
+  await prisma.providerHealthSample.create({ data: {
+    tenantId,
+    providerConnectionId: connectionId,
+    capability: "sports",
+    status: summary.status,
+    latencyMs,
+    errorRateBasisPoints: attempted ? Math.round((summary.failed + summary.quarantined) * 1e4 / attempted) : 0,
+    checkedAt,
+    details: { sport, ...summary, unmapped: summary.unmapped.slice(0, 50), unmappedCount: summary.unmapped.length }
+  } });
+}
+var THE_ODDS_API_ADAPTER_ID, THE_ODDS_API_ENVELOPE_SCHEMA, SELECTION_ENTITY_TYPE, DEFAULT_MAX_AGE_MS, BOOKMAKER_KEY, SPORT_KEY, externalSelectionId, ISO_INSTANT, instant;
+var init_the_odds_api_sync = __esm({
+  "features/sportsbook/adapters/the-odds-api-sync.ts"() {
+    "use strict";
+    init_the_odds_api();
+    init_installation_revision();
+    init_engine();
+    THE_ODDS_API_ADAPTER_ID = "the-odds-api";
+    THE_ODDS_API_ENVELOPE_SCHEMA = "the-odds-api.v1";
+    SELECTION_ENTITY_TYPE = "selection";
+    DEFAULT_MAX_AGE_MS = 10 * 6e4;
+    BOOKMAKER_KEY = /^[a-z0-9_]{1,64}$/;
+    SPORT_KEY = /^[a-z0-9_]{1,64}$/;
+    externalSelectionId = (p2) => [p2.externalEventId, p2.market, p2.selection, ...p2.line === void 0 || p2.line === null ? [] : [String(p2.line)]].join(":");
+    ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+    instant = (value) => typeof value === "string" && ISO_INSTANT.test(value) && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : null;
+  }
+});
+
+// features/sportsbook/adapters/inbox-handler.ts
+async function normalizeCanonicalInTx(tx, job) {
+  {
+    const envelope = await tx.rawEnvelope.findFirst({ where: { id: job.rawEnvelopeId, tenantId: job.tenantId }, include: { providerConnection: true } });
+    if (!envelope?.providerConnection) throw new Error("MISSING_ENVELOPE");
+    if (envelope.providerConnection.tenantId !== job.tenantId || !ADMITTED_ENVELOPE_SCHEMAS.has(envelope.schemaVersion)) throw new Error("PROVIDER_ENVELOPE_NOT_ADMITTED");
+    await tx.$queryRaw`SELECT id FROM "ProviderConnection" WHERE id = ${envelope.providerConnection.id} AND tenant = ${job.tenantId} FOR SHARE`;
+    const admitted = await tx.providerConnection.findFirst({ where: { id: envelope.providerConnection.id, tenantId: job.tenantId } });
+    if (!admitted || admitted.status === "DISABLED" || admitted.certificationStatus === "SUSPENDED") throw new Error("PROVIDER_NOT_ADMITTED");
+    if (envelope.installationRevision && envelope.installationRevision !== providerInstallationRevision(admitted)) throw new Error("PROVIDER_INSTALLATION_REVISION_CHANGED");
+    const event = payloadObject(envelope.payload), payload = payloadObject(event.payload), type = String(event.type ?? job.type), kind = String(admitted.capabilities?.kind ?? "");
+    if (kind === "sports" && type === "sports.price.v1") {
+      const selectionId = String(payload.selectionId ?? ""), sequence = String(payload.sequence ?? ""), decimalOdds = String(payload.decimalOdds ?? ""), selection = await tx.selection.findFirst({ where: { id: selectionId, tenantId: job.tenantId }, include: { market: true } }), occurredAt = strictInstant(event.occurredAt), effectiveAt = payload.effectiveAt === void 0 ? occurredAt : strictInstant(payload.effectiveAt);
+      if (!selection?.market || !/^\d{1,12}(\.\d{1,8})?$/.test(decimalOdds) || sequenceNumber(sequence) === null || !occurredAt || !effectiveAt) throw new Error("INVALID_CANONICAL_PRICE");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`price:${job.tenantId}:${selectionId}`}))`;
+      const appended = await tx.priceSnapshot.findFirst({ where: { tenantId: job.tenantId, selectionId, rawEnvelopeId: envelope.id } });
+      if (appended) return { action: "sports.price_duplicate_preserved", targetType: "Selection", targetId: selectionId, details: { sequence, priceSnapshotId: appended.id } };
+      const latest = await tx.priceSnapshot.findFirst({ where: { tenantId: job.tenantId, selectionId }, orderBy: { receivedAt: "desc" } }), current = latest ? sequenceNumber(latest.sequence) : null, next = sequenceNumber(sequence), gap = current !== null && next !== null && next > current + 1n, outOfOrder = current !== null && next !== null && next <= current;
+      if (gap || outOfOrder) {
+        const quarantine = { providerConnectionId: envelope.providerConnection.id, scopeType: "MARKET", scopeId: selection.market.id, status: gap ? "GAPPED" : "DEGRADED", lastSequence: latest?.sequence ?? "", gapFrom: gap ? String(current + 1n) : sequence, gapTo: gap ? String(next - 1n) : sequence, actionTaken: "MARKET_SUSPENDED_MANUAL_RECOVERY_REQUIRED" }, prior = await tx.feedHealthSnapshot.findFirst({ where: { tenantId: job.tenantId, ...quarantine } });
+        if (prior) return { action: "sports.price_quarantine_preserved", targetType: "Market", targetId: selection.market.id, details: { gap, outOfOrder, sequence, feedHealthSnapshotId: prior.id } };
+        await tx.feedHealthSnapshot.create({ data: { tenantId: job.tenantId, ...quarantine, heartbeatAt: /* @__PURE__ */ new Date(), lagMs: 0, checkedAt: /* @__PURE__ */ new Date() } });
+        if (selection.market.status === "OPEN") {
+          await tx.market.updateMany({ where: { id: selection.market.id, tenantId: job.tenantId, status: "OPEN" }, data: { status: "SUSPENDED", version: { increment: 1 } } });
+          await tx.tradingStatusChange.create({ data: { tenantId: job.tenantId, scopeType: "MARKET", scopeId: selection.market.id, fromStatus: "OPEN", toStatus: "SUSPENDED", reason: gap ? "PROVIDER_SEQUENCE_GAP" : "PROVIDER_OUT_OF_ORDER", source: "PROVIDER", actorId: envelope.providerConnection.id, effectiveAt: /* @__PURE__ */ new Date() } });
+        }
+        return { action: "sports.price_quarantined", targetType: "Market", targetId: selection.market.id, details: { gap, outOfOrder, sequence, previousSequence: latest?.sequence ?? null, rawEnvelopeId: envelope.id, recovery: "MANUAL_REQUIRED" } };
+      }
+      await tx.priceSnapshot.create({ data: { tenantId: job.tenantId, selectionId, providerConnectionId: envelope.providerConnection.id, decimalOdds, line: String(payload.line ?? ""), sequence, effectiveAt, receivedAt: envelope.receivedAt, rawEnvelopeId: envelope.id, status: "OPEN" } });
+      await tx.feedHealthSnapshot.create({ data: { tenantId: job.tenantId, providerConnectionId: envelope.providerConnection.id, scopeType: "SELECTION", scopeId: selectionId, status: "HEALTHY", heartbeatAt: /* @__PURE__ */ new Date(), lagMs: Math.max(0, envelope.receivedAt ? new Date(envelope.receivedAt).getTime() - occurredAt.getTime() : 0), lastSequence: sequence, checkedAt: /* @__PURE__ */ new Date(), actionTaken: "PRICE_APPENDED" } });
+      return { action: "sports.price_normalized", targetType: "Selection", targetId: selectionId, details: { sequence, decimalOdds } };
+    }
+    if (kind === "results" && type === "results.final.v1") {
+      const eventId = typeof payload.eventId === "string" ? payload.eventId : "";
+      if (!eventId || !strictInstant(event.occurredAt)) throw new Error("INVALID_CANONICAL_RESULT");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`result:${job.tenantId}:${eventId}`}))`;
+      const eventRow = await tx.event.findFirst({ where: { id: eventId, tenantId: job.tenantId } });
+      if (!eventRow) throw new Error("RESULT_EVENT_NOT_FOUND");
+      const latest = await tx.resultVersion.findFirst({ where: { tenantId: job.tenantId, eventId }, orderBy: { version: "desc" } }), payloadHash = evidenceHash(payload), existing = await tx.resultVersion.findFirst({ where: { tenantId: job.tenantId, eventId, payloadHash } });
+      if (existing) return { action: "result.duplicate_preserved", targetType: "ResultVersion", targetId: existing.id, details: { payloadHash } };
+      const result = await tx.resultVersion.create({ data: { tenantId: job.tenantId, eventId, providerConnectionId: envelope.providerConnection.id, version: Number(latest?.version ?? 0) + 1, status: "PENDING", payload, payloadHash } });
+      return { action: "result.received", targetType: "ResultVersion", targetId: result.id, details: { eventId, payloadHash } };
+    }
+    if (kind === "integrity" && type === "integrity.alert.v1") {
+      const opened = await tx.integrityCase.findFirst({ where: { tenantId: job.tenantId, providerConnectionId: envelope.providerConnection.id, restrictedEvidence: { path: ["rawEnvelopeId"], equals: envelope.id } } });
+      if (opened) return { action: "integrity.case_preserved", targetType: "IntegrityCase", targetId: opened.id, details: { severity: opened.severity } };
+      const item = await tx.integrityCase.create({ data: { tenantId: job.tenantId, playerId: payload.playerId ? String(payload.playerId) : null, eventId: payload.eventId ? String(payload.eventId) : null, wagerId: payload.wagerId ? String(payload.wagerId) : null, providerConnectionId: envelope.providerConnection.id, type: String(payload.type ?? "SUSPICIOUS_BETTING"), status: "OPEN", severity: String(payload.severity ?? "HIGH"), restrictedEvidence: { rawEnvelopeId: envelope.id, evidenceHash: envelope.payloadHash } } });
+      return { action: "integrity.case_opened", targetType: "IntegrityCase", targetId: item.id, details: { severity: item.severity } };
+    }
+    throw new Error(`UNSUPPORTED_INBOX_TYPE:${kind || "unknown"}:${type || "unknown"}`);
+  }
+}
+var ADMITTED_ENVELOPE_SCHEMAS, payloadObject, sequenceNumber, strictInstant;
+var init_inbox_handler = __esm({
+  "features/sportsbook/adapters/inbox-handler.ts"() {
+    "use strict";
+    init_engine();
+    init_installation_revision();
+    init_internal();
+    init_the_odds_api_sync();
+    ADMITTED_ENVELOPE_SCHEMAS = /* @__PURE__ */ new Set([HOUSE_ENVELOPE_SCHEMA, THE_ODDS_API_ENVELOPE_SCHEMA]);
+    payloadObject = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    sequenceNumber = (value) => /^\d{1,30}$/.test(value) ? BigInt(value) : null;
+    strictInstant = (value) => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+      const parsed = new Date(value);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+  }
+});
+
 // features/keystone/database-url.ts
 function pooledDatabaseUrl(url, role) {
   if (!url || !/^postgres(ql)?:\/\//.test(url)) return url;
-  const parsed = new URL(url);
-  if (parsed.searchParams.has("connection_limit")) return url;
-  const override = Number(process.env[`DATABASE_POOL_${role.toUpperCase()}`]);
-  parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role]));
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (!parsed.searchParams.has("statement_cache_size")) parsed.searchParams.set("statement_cache_size", "0");
+  let options = parsed.searchParams.get("options") ?? "";
+  if (!/\bjit\s*=/.test(options)) options = `${options} -c jit=off`.trim();
+  if (!/\bidle_session_timeout\s*=/.test(options)) options = `${options} -c idle_session_timeout=60000`.trim();
+  parsed.searchParams.set("options", options);
+  if (!parsed.searchParams.has("max_idle_connection_lifetime")) parsed.searchParams.set("max_idle_connection_lifetime", "30");
+  if (!parsed.searchParams.has("pool_timeout")) parsed.searchParams.set("pool_timeout", "20");
+  if (!parsed.searchParams.has("connection_limit")) {
+    const override = Number(process.env[`DATABASE_POOL_${role.toUpperCase()}`]);
+    parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role]));
+  }
   return parsed.toString();
 }
 var POOL_SIZES;
@@ -4053,11 +4909,11 @@ var init_prisma = __esm({
 });
 
 // features/sportsbook/api/durable-abuse.ts
-var import_node_crypto9;
+var import_node_crypto11;
 var init_durable_abuse = __esm({
   "features/sportsbook/api/durable-abuse.ts"() {
     "use strict";
-    import_node_crypto9 = require("node:crypto");
+    import_node_crypto11 = require("node:crypto");
     init_prisma();
   }
 });
@@ -4069,36 +4925,18 @@ var init_bounded_webhook_body = __esm({
   }
 });
 
-// features/sportsbook/adapters/installation-revision.ts
-var init_installation_revision = __esm({
-  "features/sportsbook/adapters/installation-revision.ts"() {
-    "use strict";
-    init_engine();
-  }
-});
-
-// features/sportsbook/adapters/inbox-handler.ts
-var init_inbox_handler = __esm({
-  "features/sportsbook/adapters/inbox-handler.ts"() {
-    "use strict";
-    init_engine();
-    init_installation_revision();
-    init_internal();
-  }
-});
-
 // features/sportsbook/api/provider-webhook.ts
 function providerWebhookSecret() {
   const configured = process.env.PROVIDER_WEBHOOK_SECRET;
   if (configured && configured.length >= 32) return configured;
   const session = process.env.SESSION_SECRET;
-  return session && session.length >= 32 ? (0, import_node_crypto10.createHmac)("sha256", session).update("provider-webhook:v1").digest("hex") : null;
+  return session && session.length >= 32 ? (0, import_node_crypto12.createHmac)("sha256", session).update("provider-webhook:v1").digest("hex") : null;
 }
-var import_node_crypto10, REPLAY_MS;
+var import_node_crypto12, REPLAY_MS;
 var init_provider_webhook = __esm({
   "features/sportsbook/api/provider-webhook.ts"() {
     "use strict";
-    import_node_crypto10 = require("node:crypto");
+    import_node_crypto12 = require("node:crypto");
     init_internal();
     init_durable_abuse();
     init_bounded_webhook_body();
@@ -4192,41 +5030,41 @@ function base32Decode(input) {
 function key() {
   const value = process.env.PII_ENCRYPTION_KEY ?? process.env.SESSION_SECRET;
   if (!value || value.length < 32) throw new Error("MFA_ENCRYPTION_KEY_REQUIRED");
-  return (0, import_node_crypto11.createHash)("sha256").update(value).digest();
+  return (0, import_node_crypto13.createHash)("sha256").update(value).digest();
 }
-function encryptTotpSecret(secret) {
-  const iv = (0, import_node_crypto11.randomBytes)(12), cipher = (0, import_node_crypto11.createCipheriv)("aes-256-gcm", key(), iv), data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+function encryptTotpSecret(secret2) {
+  const iv = (0, import_node_crypto13.randomBytes)(12), cipher = (0, import_node_crypto13.createCipheriv)("aes-256-gcm", key(), iv), data = Buffer.concat([cipher.update(secret2, "utf8"), cipher.final()]);
   return `totp:v1:${iv.toString("base64url")}:${cipher.getAuthTag().toString("base64url")}:${data.toString("base64url")}`;
 }
 function decryptTotpSecret(value) {
   const [scope, version, ivText, tagText, dataText] = value.split(":");
   if (scope !== "totp" || version !== "v1") throw new Error("INVALID_MFA_SECRET");
-  const decipher = (0, import_node_crypto11.createDecipheriv)("aes-256-gcm", key(), Buffer.from(ivText, "base64url"));
+  const decipher = (0, import_node_crypto13.createDecipheriv)("aes-256-gcm", key(), Buffer.from(ivText, "base64url"));
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
 }
 function generateTotpSecret() {
-  return base32Encode((0, import_node_crypto11.randomBytes)(20));
+  return base32Encode((0, import_node_crypto13.randomBytes)(20));
 }
-function totpCode(secret, time = Date.now(), step = 30) {
+function totpCode(secret2, time = Date.now(), step = 30) {
   const counter = BigInt(Math.floor(time / 1e3 / step)), buffer = Buffer.alloc(8);
   buffer.writeBigUInt64BE(counter);
-  const digest = (0, import_node_crypto11.createHmac)("sha1", base32Decode(secret)).update(buffer).digest(), offset = digest[digest.length - 1] & 15, value = (digest[offset] & 127) << 24 | (digest[offset + 1] & 255) << 16 | (digest[offset + 2] & 255) << 8 | digest[offset + 3] & 255;
+  const digest = (0, import_node_crypto13.createHmac)("sha1", base32Decode(secret2)).update(buffer).digest(), offset = digest[digest.length - 1] & 15, value = (digest[offset] & 127) << 24 | (digest[offset + 1] & 255) << 16 | (digest[offset + 2] & 255) << 8 | digest[offset + 3] & 255;
   return String(value % 1e6).padStart(6, "0");
 }
-function verifyTotp(secret, supplied, time = Date.now()) {
+function verifyTotp(secret2, supplied, time = Date.now()) {
   if (!/^\d{6}$/.test(supplied)) return false;
   const actual = Buffer.from(supplied);
   return [-1, 0, 1].some((window) => {
-    const expected = Buffer.from(totpCode(secret, time + window * 3e4));
-    return expected.length === actual.length && (0, import_node_crypto11.timingSafeEqual)(expected, actual);
+    const expected = Buffer.from(totpCode(secret2, time + window * 3e4));
+    return expected.length === actual.length && (0, import_node_crypto13.timingSafeEqual)(expected, actual);
   });
 }
-var import_node_crypto11, alphabet;
+var import_node_crypto13, alphabet;
 var init_totp = __esm({
   "features/sportsbook/domain/totp.ts"() {
     "use strict";
-    import_node_crypto11 = require("node:crypto");
+    import_node_crypto13 = require("node:crypto");
     alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   }
 });
@@ -4388,7 +5226,7 @@ async function combinationSettlement(tx, tenantId, actorId, wagerId, idempotency
     if (part.status === "CASHED_OUT") continue;
     const partLegs = legs.filter((leg) => leg.wagerPartId === part.id);
     const stake = remainingStakes[partIndex];
-    const calculated = settleCombinationPart({ stakeMinor: stake, stakeReturned: bonus ? Boolean(bonus.stakeReturned) : true, acceptedPotentialReturnMinor: BigInt(part.potentialReturnMinor), legs: partLegs.map((leg) => {
+    const calculated = settleCombinationPart({ stakeMinor: stake, stakeReturned: bonus ? Boolean(bonus.stakeReturned) : true, acceptedPotentialReturnMinor: remainingAcceptedReturn(BigInt(part.potentialReturnMinor), BigInt(part.stakeMinor), stake), legs: partLegs.map((leg) => {
       const grade = latestGrade.get(leg.id);
       return { decimalOdds: leg.decimalOdds, outcome: grade.outcome, factorNumerator: grade.factorNumerator ? BigInt(grade.factorNumerator) : void 0, factorDenominator: grade.factorDenominator ? BigInt(grade.factorDenominator) : void 0 };
     }) });
@@ -4456,8 +5294,7 @@ async function combinationSettlement(tx, tenantId, actorId, wagerId, idempotency
       await tx.bonusTransaction.create({ data: { tenantId, awardId: bonus.id, type: "CONVERT", amountMinor: String(totalPayout), remainingMinor: bonus.remainingMinor, currency: wager.currency, wagerId, journalTransactionId: posted.id, idempotencyKey: `bonus-convert:${idempotencyKey}`, evidenceHash: evidenceHash({ bonusAwardId: bonus.id, wagerId, payoutMinor: String(totalPayout), restricted: false }) } });
     }
   }
-  const outcomes2 = [...new Set([...latestGrade.values()].map((grade) => grade.outcome))];
-  const outcome = outcomes2.length === 1 ? outcomes2[0] : "PARTIAL";
+  const outcome = combinationSettlementOutcome([...latestGrade.values()].map((grade) => String(grade.outcome)), totalStake, totalPayout);
   const settlement = await tx.settlement.create({ data: { tenantId, wagerId, resultVersionId: resultVersions[0].id, settlementRunId: run.id, version: (correctionOf?.version ?? 0) + 1, outcome, grossPayoutMinor: String(totalPayout), taxMinor: "0", payoutMinor: String(totalPayout), inputHash: idempotencyKey, journalTransactionId: posted.id, reversalOfId: correctionOf?.id ?? null } });
   for (const line of linePlans) {
     await tx.settlementLine.create({ data: { tenantId, settlementId: settlement.id, wagerPartId: line.part.id, lineType: line.payout === 0n ? "LOSS" : line.payout === line.stake ? "STAKE_RETURN" : "PROFIT", amountMinor: String(line.payout), unroundedValue: `${line.payout}.000000`, scale: 6, roundingRule: "DOWN_AT_POSTING", residualMinor: "0", trace: { multiplier: line.multiplier, inputHash: line.inputHash, grades: line.grades } } });
@@ -4474,19 +5311,24 @@ async function combinationSettlement(tx, tenantId, actorId, wagerId, idempotency
   await appendAudit(tx, tenantId, actorId, correctionOf ? "wager.resettled_full" : "wager.settled_full", "Wager", wagerId, correctionOf ? "DUAL_APPROVED_CORRECTION" : "APPROVED_RESULTS", { settlementId: settlement.id, runId: run.id, payoutMinor: String(totalPayout), inputHash, resultVersionIds: resultVersions.map((item) => item.id) });
   return settlement.id;
 }
-var import_node_crypto12, graphql2, operatorInstant, allowedEventStates, allowedProviderStates, money2, object, approved, disputeCurrency, nonnegativeMoney, strictUtcInstant, TAX_BASES, TAX_ROUNDING, assertSupportedTaxRule, roundTax, playerLiabilityAsOf, sportsbookFullTypeDefs, sportsbookFullResolvers;
+var import_node_crypto14, graphql2, operatorInstant, allowedEventStates, allowedProviderStates, money2, object, approved, disputeCurrency, nonnegativeMoney, TAX_BASES, TAX_ROUNDING, assertSupportedTaxRule, roundTax, playerLiabilityAsOf, sportsbookFullTypeDefs, sportsbookFullResolvers;
 var init_sportsbook_full = __esm({
   "features/keystone/mutations/sportsbook-full.ts"() {
     "use strict";
-    import_node_crypto12 = require("node:crypto");
+    init_identity_bootstrap();
+    init_lionbet_brand();
+    init_settlement_outcome();
+    import_node_crypto14 = require("node:crypto");
     init_engine();
     init_ledger();
     init_combination();
     init_sportsbook();
-    init_artifact_delivery_contract();
+    init_data_export();
     init_mail();
     init_webhook_egress();
     init_internal();
+    init_the_odds_api_sync();
+    init_inbox_handler();
     init_provider_webhook();
     init_retention();
     init_totp();
@@ -4524,16 +5366,9 @@ var init_sportsbook_full = __esm({
       return null;
     };
     nonnegativeMoney = (value, code) => {
-      const text7 = String(value ?? "");
-      if (!/^\d{1,30}$/.test(text7)) throw new Error(code);
-      return BigInt(text7);
-    };
-    strictUtcInstant = (value, code) => {
-      const text7 = String(value ?? "");
-      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/.test(text7)) throw new Error(code);
-      const date = new Date(text7);
-      if (Number.isNaN(date.getTime())) throw new Error(code);
-      return date;
+      const text9 = String(value ?? "");
+      if (!/^\d{1,30}$/.test(text9)) throw new Error(code);
+      return BigInt(text9);
     };
     TAX_BASES = /* @__PURE__ */ new Set(["STAKE", "WINNINGS", "GGR"]);
     TAX_ROUNDING = /* @__PURE__ */ new Set(["DOWN_AT_POSTING", "UP_AT_POSTING", "HALF_UP_AT_POSTING"]);
@@ -4588,6 +5423,7 @@ var init_sportsbook_full = __esm({
     rescheduleEvent(eventId:ID!,startAt:String!,reason:String!): Boolean!
     createEventMarket(eventId:ID!,definitionKey:String!,parameters:String!,tradingMode:String!,cashOutEnabled:Boolean!,selections:String!): ID!
     mapProviderEntity(connectionId:ID!,entityType:String!,externalId:String!,canonicalType:String!,canonicalId:ID!,confidence:String!): ID!
+    syncOddsFeed(connectionId:ID!,sport:String!): String!
     requestTraderOverride(targetType:String!,targetId:ID!,overrideType:String!,value:String!,expiresAt:String!,reason:String!): ID!
     requestCorrelationRule(groupKey:String!,sportKey:String!,leftMarketId:ID!,rightMarketId:ID!,decision:String!,reason:String!): ID!
     applyCorrelationRule(groupKey:String!,sportKey:String!,leftMarketId:ID!,rightMarketId:ID!,decision:String!,approvalId:ID!): ID!
@@ -4648,8 +5484,8 @@ var init_sportsbook_full = __esm({
         if (!/^\S+@\S+\.\S+$/.test(a.email) || String(a.password).length < 12 || String(a.name).trim().length < 2) throw new Error("INVALID_INITIAL_ADMIN");
         return context.transaction(async (txContext) => {
           await txContext.prisma.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('openfront-initial-admin'))`;
-          if (await txContext.prisma.user.count()) throw new Error("INITIAL_ADMIN_ALREADY_EXISTS");
-          const role = await txContext.sudo().query.Role.createOne({ data: { name: "Admin", canSeeOtherPeople: true, canEditOtherPeople: true, canManagePeople: true, canManageRoles: true, canAccessDashboard: true, canManageOnboarding: true, canManageSportsbook: true, canTrade: true, canManageRisk: true, canManageCompliance: true, canManageFinance: true, canManageIntegrations: true, canApproveSensitiveActions: false, canReadAudit: true }, query: "id" });
+          if (await operatorUsersExist(txContext.prisma)) throw new Error("INITIAL_ADMIN_ALREADY_EXISTS");
+          const role = await txContext.sudo().query.Role.createOne({ data: { name: "Admin", canSeeOtherPeople: true, canEditOtherPeople: true, canManagePeople: true, canManageRoles: true, canAccessDashboard: true, canManageOnboarding: true, canManageSportsbook: true, canTrade: true, canManageRisk: true, canManageCompliance: true, canManageAml: true, canManageMarketing: true, canManageFinance: true, canManageIntegrations: true, canApproveSensitiveActions: false, canReadAudit: true }, query: "id" });
           const user = await txContext.sudo().query.User.createOne({ data: { name: String(a.name).trim(), email: String(a.email).trim().toLowerCase(), password: a.password, role: { connect: { id: role.id } } }, query: "id" });
           return user.id;
         });
@@ -4658,28 +5494,28 @@ var init_sportsbook_full = __esm({
         const userId = context.session?.itemId;
         if (!userId) throw new Error("AUTHENTICATION_REQUIRED");
         const user = await context.prisma.user.findUnique({ where: { id: userId }, include: { role: true } });
-        if (!user || !user.role || !["canManagePeople", "canManageRoles", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageFinance", "canManageIntegrations", "canApproveSensitiveActions", "canReadAudit"].some((capability) => Boolean(user.role[capability]))) throw new Error("OPERATOR_ACCOUNT_REQUIRED");
+        if (!user || !user.role || !["canManagePeople", "canManageRoles", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageFinance", "canManageIntegrations", "canManageMarketing", "canManageAml", "canReadOperations", "canApproveSensitiveActions", "canReadAudit"].some((capability) => Boolean(user.role[capability]))) throw new Error("OPERATOR_ACCOUNT_REQUIRED");
         if (user.operatorMfaEnabled) throw new Error("MFA_ALREADY_ENROLLED_STEP_UP_REQUIRED");
-        const secret = generateTotpSecret(), uri = `otpauth://totp/${encodeURIComponent("Openfront Sportsbook")}:${encodeURIComponent(user.email)}?secret=${secret}&issuer=${encodeURIComponent("Openfront Sportsbook")}&algorithm=SHA1&digits=6&period=30`;
+        const secret2 = generateTotpSecret(), uri = staffTotpUri(user.email, secret2);
         await context.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
           const current = await tx.user.findUnique({ where: { id: user.id } });
           if (!current || current.operatorMfaEnabled) throw new Error("MFA_ALREADY_ENROLLED_STEP_UP_REQUIRED");
-          await tx.user.update({ where: { id: user.id }, data: { operatorMfaSecret: encryptTotpSecret(secret) } });
+          await tx.user.update({ where: { id: user.id }, data: { operatorMfaSecret: encryptTotpSecret(secret2) } });
           if (user.tenantId) await appendAudit(tx, user.tenantId, user.id, "operator.mfa_enrollment_started", "User", user.id, "OPERATOR_SECURITY", {});
         });
-        return { secret, uri };
+        return { secret: secret2, uri };
       },
       completeOperatorMfaEnrollment: async (_r, a, context) => {
         const userId = context.session?.itemId;
         if (!userId) throw new Error("AUTHENTICATION_REQUIRED");
-        const recoveryCodes = Array.from({ length: 8 }, () => `${(0, import_node_crypto12.randomBytes)(4).toString("hex").slice(0, 4)}-${(0, import_node_crypto12.randomBytes)(4).toString("hex").slice(0, 4)}`.toUpperCase()), recoveryHashes = recoveryCodes.map((code) => evidenceHash(code));
+        const recoveryCodes = Array.from({ length: 8 }, () => `${(0, import_node_crypto14.randomBytes)(4).toString("hex").slice(0, 4)}-${(0, import_node_crypto14.randomBytes)(4).toString("hex").slice(0, 4)}`.toUpperCase()), recoveryHashes = recoveryCodes.map((code) => evidenceHash(code));
         const result = await context.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
           const current = await tx.user.findUnique({ where: { id: userId }, include: { role: true } });
           if (!current || current.operatorMfaEnabled || !current.operatorMfaSecret) throw new Error(current?.operatorMfaEnabled ? "MFA_ALREADY_ENROLLED" : "MFA_ENROLLMENT_REQUIRED");
           if (current.operatorMfaLockedUntil && current.operatorMfaLockedUntil > /* @__PURE__ */ new Date()) throw new Error("MFA_TEMPORARILY_LOCKED");
-          if (!current.role || !["canManagePeople", "canManageRoles", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageFinance", "canManageIntegrations", "canApproveSensitiveActions", "canReadAudit"].some((capability) => Boolean(current.role[capability]))) throw new Error("OPERATOR_ACCOUNT_REQUIRED");
+          if (!current.role || !["canManagePeople", "canManageRoles", "canManageOnboarding", "canManageSportsbook", "canTrade", "canManageRisk", "canManageCompliance", "canManageFinance", "canManageIntegrations", "canManageMarketing", "canManageAml", "canReadOperations", "canApproveSensitiveActions", "canReadAudit"].some((capability) => Boolean(current.role[capability]))) throw new Error("OPERATOR_ACCOUNT_REQUIRED");
           if (!verifyTotp(decryptTotpSecret(current.operatorMfaSecret), String(a.code))) {
             const attempts = Number(current.operatorMfaFailedAttempts ?? 0) + 1;
             await tx.user.update({ where: { id: current.id }, data: { operatorMfaFailedAttempts: attempts, operatorMfaLockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 6e4) : null } });
@@ -4700,7 +5536,7 @@ var init_sportsbook_full = __esm({
         if (!hasOperatorMfaAssurance(context.session)) throw new Error("MFA_STEP_UP_REQUIRED");
         const supplied = String(a.code ?? "").trim();
         if (!/^\d{6}$/.test(supplied)) throw new Error("AUTHENTICATOR_CODE_REQUIRED");
-        const recoveryCodes = Array.from({ length: 8 }, () => `${(0, import_node_crypto12.randomBytes)(4).toString("hex").slice(0, 4)}-${(0, import_node_crypto12.randomBytes)(4).toString("hex").slice(0, 4)}`.toUpperCase());
+        const recoveryCodes = Array.from({ length: 8 }, () => `${(0, import_node_crypto14.randomBytes)(4).toString("hex").slice(0, 4)}-${(0, import_node_crypto14.randomBytes)(4).toString("hex").slice(0, 4)}`.toUpperCase());
         const ok = await context.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
           const user = await tx.user.findUnique({ where: { id: userId } });
@@ -4747,7 +5583,7 @@ var init_sportsbook_full = __esm({
         if (!/^\S+@\S+\.\S+$/.test(email)) return true;
         const user = await context.prisma.user.findUnique({ where: { email } });
         if (!user) return true;
-        const token = (0, import_node_crypto12.randomBytes)(32).toString("base64url"), digest = evidenceHash(token);
+        const token = (0, import_node_crypto14.randomBytes)(32).toString("base64url"), digest = evidenceHash(token);
         await context.prisma.user.update({ where: { id: user.id }, data: { passwordResetToken: digest, passwordResetIssuedAt: /* @__PURE__ */ new Date() } });
         void sendPasswordResetEmail(token, email).catch(() => console.error("Operator password reset email could not be sent."));
         return true;
@@ -4953,6 +5789,12 @@ var init_sportsbook_full = __esm({
           return market.id;
         });
       },
+      // Staff-triggered price pull (no scheduler, per AGENTS.md); returns the run summary as JSON.
+      syncOddsFeed: async (_r, a, context) => {
+        const tenantId = await requireTenant(context, "canTrade");
+        await context.prisma.$transaction(async (tx) => assertCurrentActor(tx, context, tenantId, "canTrade"));
+        return JSON.stringify(await syncTheOddsApi(context.prisma, { tenantId, connectionId: String(a.connectionId), sport: String(a.sport), actorId: context.session.itemId }, { normalize: normalizeCanonicalInTx, appendAudit }));
+      },
       mapProviderEntity: async (_r, a, context) => {
         const tenantId = await requireTenant(context, "canTrade");
         return context.prisma.$transaction(async (tx) => {
@@ -4971,7 +5813,8 @@ var init_sportsbook_full = __esm({
         if (a.targetType !== "MARKET" || a.overrideType !== "STATUS") throw new Error("OVERRIDE_TYPE_UNSUPPORTED");
         const value = object(a.value, "INVALID_OVERRIDE_VALUE");
         if (!["SUSPENDED", "CLOSED"].includes(value.status)) throw new Error("INVALID_OVERRIDE");
-        const target = await context.prisma.market.findFirst({ where: { id: a.targetId, tenantId }, select: { id: true } });
+        const target = await context.prisma.market.findFirst({ where: { id: a.targetId, tenantId }, select: { id: true, status: true } });
+        if (target && !["OPEN", "SUSPENDED"].includes(String(target.status))) throw new Error("MARKET_NOT_OPEN");
         if (!target) throw new Error("Not found");
         if (a.targetType === "MARKET" && a.overrideType === "STATUS" && value.status === "OPEN") throw new Error("TRADING_REOPENING_REQUIRES_REVIEWED_POLICY");
         const payloadHash = evidenceHash({ targetType: a.targetType, targetId: a.targetId, overrideType: a.overrideType, value, expiresAt });
@@ -4999,7 +5842,7 @@ var init_sportsbook_full = __esm({
             const value = row.value;
             if (!["SUSPENDED", "CLOSED"].includes(value?.status)) throw new Error("INVALID_OVERRIDE");
             const market = await tx.market.updateMany({ where: { id: row.targetId, tenantId, status: { in: ["OPEN", "SUSPENDED"] } }, data: { status: value.status, version: { increment: 1 } } });
-            if (market.count !== 1) throw new Error("Not found");
+            if (market.count !== 1) throw new Error("MARKET_NOT_OPEN");
           }
           await appendAudit(tx, tenantId, context.session.itemId, "trading.override_applied", "TraderOverride", row.id, "DUAL_APPROVED", { approvalId: a.approvalId, payloadHash });
           return true;
@@ -5186,12 +6029,12 @@ var init_sportsbook_full = __esm({
         });
       },
       createPromotionCampaign: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canManageSportsbook"), startsAt = await operatorInstant(context, tenantId, a.startsAt, "STARTS_AT"), endsAt = await operatorInstant(context, tenantId, a.endsAt, "ENDS_AT");
+        const tenantId = await requireTenant(context, "canManageMarketing"), startsAt = await operatorInstant(context, tenantId, a.startsAt, "STARTS_AT"), endsAt = await operatorInstant(context, tenantId, a.endsAt, "ENDS_AT");
         money2(a.budgetMinor);
         if (startsAt >= endsAt) throw new Error("INVALID_PROMOTION_WINDOW");
         const economics = object(a.economics, "INVALID_ECONOMICS"), requirements = object(a.requirements, "INVALID_REQUIREMENTS"), termsHash = evidenceHash({ key: a.key, type: a.type, economics, requirements, startsAt, endsAt });
         return context.prisma.$transaction(async (tx) => {
-          await assertCurrentActor(tx, context, tenantId, "canManageSportsbook");
+          await assertCurrentActor(tx, context, tenantId, "canManageMarketing");
           const promotion = await tx.promotion.create({ data: { tenantId, key: a.key, name: a.name, description: a.description, type: a.type, status: "DRAFT", startsAt, endsAt, budgetMinor: a.budgetMinor, currency: a.currency, termsVersion: "operator-draft-v1", termsHash } });
           const rule = await tx.promotionRuleVersion.create({ data: { tenantId, promotionId: promotion.id, version: 1, eligibility: { kyc: "APPROVED" }, economics, wageringRequirements: requirements, abuseControls: { duplicateAccount: "DENY" }, contributionRules: { sportsbook: 100 }, status: "DRAFT", effectiveFrom: startsAt, evidenceHash: termsHash } });
           await tx.campaignBudget.create({ data: { tenantId, promotionId: promotion.id, allocatedMinor: a.budgetMinor, awardedMinor: "0", redeemedMinor: "0", forfeitedMinor: "0", currency: a.currency, version: 1, status: "ACTIVE" } });
@@ -5200,9 +6043,9 @@ var init_sportsbook_full = __esm({
         });
       },
       requestPromotionActivation: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canManageSportsbook");
+        const tenantId = await requireTenant(context, "canManageMarketing");
         return context.prisma.$transaction(async (tx) => {
-          await assertCurrentActor(tx, context, tenantId, "canManageSportsbook");
+          await assertCurrentActor(tx, context, tenantId, "canManageMarketing");
           const p2 = await tx.promotion.findFirst({ where: { id: a.promotionId, tenantId, status: "DRAFT" } });
           if (!p2) throw new Error("Not found");
           const payloadHash = evidenceHash({ action: "ACTIVATE_PROMOTION", promotionId: p2.id, termsHash: p2.termsHash });
@@ -5212,12 +6055,12 @@ var init_sportsbook_full = __esm({
         });
       },
       applyPromotionActivation: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canManageSportsbook");
+        const tenantId = await requireTenant(context, "canManageMarketing");
         return context.prisma.$transaction(async (tx) => {
           const p2 = await tx.promotion.findFirst({ where: { id: a.promotionId, tenantId, status: "DRAFT" } });
           if (!p2) throw new Error("Not found");
           const payloadHash = evidenceHash({ action: "ACTIVATE_PROMOTION", promotionId: p2.id, termsHash: p2.termsHash });
-          await approved(tx, context, "canManageSportsbook", tenantId, a.approvalId, `ACTIVATE_PROMOTION:${p2.id}`, payloadHash);
+          await approved(tx, context, "canManageMarketing", tenantId, a.approvalId, `ACTIVATE_PROMOTION:${p2.id}`, payloadHash);
           await tx.promotion.update({ where: { id: p2.id }, data: { status: p2.startsAt > /* @__PURE__ */ new Date() ? "SCHEDULED" : "ACTIVE" } });
           await tx.promotionRuleVersion.updateMany({ where: { tenantId, promotionId: p2.id, status: "DRAFT" }, data: { status: "ACTIVE" } });
           await appendAudit(tx, tenantId, context.session.itemId, "promotion.activated", "Promotion", p2.id, "DUAL_APPROVED", { approvalId: a.approvalId, termsHash: p2.termsHash });
@@ -5246,9 +6089,9 @@ var init_sportsbook_full = __esm({
         const tenantId = await requireTenant(context, "canManageIntegrations");
         const connection = await context.prisma.providerConnection.findFirst({ where: { id: a.connectionId, tenantId } });
         if (!connection) throw new Error("Not found");
-        const secret = providerWebhookSecret();
-        if (!secret) throw new Error("PROVIDER_WEBHOOK_SECRET_REQUIRED");
-        const adapter = installedHouseAdapter(connection, secret);
+        const secret2 = providerWebhookSecret();
+        if (!secret2) throw new Error("PROVIDER_WEBHOOK_SECRET_REQUIRED");
+        const adapter = installedHouseAdapter(connection, secret2);
         if (!adapter) throw new Error("CERTIFICATION_ADAPTER_UNAVAILABLE:NOT_A_HOUSE_INSTALLATION");
         const configCheck = await adapter.validateConfig(connection.configReference);
         if (!configCheck.valid) throw new Error("CERTIFICATION_CONFIG_INVALID");
@@ -5279,12 +6122,12 @@ var init_sportsbook_full = __esm({
           return (await adapter.query({}, recorded.externalRef)).status === "SUCCEEDED";
         });
         await check("signed-webhook-accepted", async () => {
-          const raw = Buffer.from(JSON.stringify({ id: `cert-${run.id}`, type: "conformance", occurredAt: startedAt.toISOString(), payload: {} })), timestamp7 = String(Date.now()), binding = `${tenantId}:${connection.id}`;
-          return adapter.verifyWebhook(raw, new Headers({ "x-openfront-timestamp": timestamp7, "x-openfront-signature": adapter.sign(raw, timestamp7, binding) }), binding).valid;
+          const raw = Buffer.from(JSON.stringify({ id: `cert-${run.id}`, type: "conformance", occurredAt: startedAt.toISOString(), payload: {} })), timestamp8 = String(Date.now()), binding = `${tenantId}:${connection.id}`;
+          return adapter.verifyWebhook(raw, new Headers({ "x-openfront-timestamp": timestamp8, "x-openfront-signature": adapter.sign(raw, timestamp8, binding) }), binding).valid;
         });
         await check("forged-webhook-rejected", async () => {
-          const raw = Buffer.from("{}"), timestamp7 = String(Date.now());
-          return !adapter.verifyWebhook(raw, new Headers({ "x-openfront-timestamp": timestamp7, "x-openfront-signature": "0".repeat(64) }), `${tenantId}:${connection.id}`).valid;
+          const raw = Buffer.from("{}"), timestamp8 = String(Date.now());
+          return !adapter.verifyWebhook(raw, new Headers({ "x-openfront-timestamp": timestamp8, "x-openfront-signature": "0".repeat(64) }), `${tenantId}:${connection.id}`).valid;
         });
         const health = await adapter.health();
         scenarios.push({ name: "health", passed: health.ok, health });
@@ -5324,7 +6167,7 @@ var init_sportsbook_full = __esm({
           await assertCurrentActor(tx, context, tenantId, "canManageRisk");
           await requireTenant({ ...context, prisma: tx }, "canManageRisk");
           const wager = await tx.wager.findFirst({ where: { id: a.wagerId, tenantId } });
-          if (wager?.structure === "STRAIGHT") return settleFullStraight(tx, tenantId, context.session.itemId, a, context.session);
+          if (wager?.structure === "STRAIGHT" && wager.status !== "PARTIALLY_CASHED_OUT" && !wager.bonusAwardId && !wager.promotionId) return settleFullStraight(tx, tenantId, context.session.itemId, a, context.session);
           return combinationSettlement(tx, tenantId, context.session.itemId, a.wagerId, a.idempotencyKey);
         });
       },
@@ -5415,13 +6258,13 @@ var init_sportsbook_full = __esm({
         });
       },
       recordComplianceScreening: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canManageCompliance");
+        const tenantId = await requireTenant(context, "canManageAml");
         if (!["SANCTIONS", "PEP", "ADVERSE_MEDIA", "SOURCE_OF_FUNDS"].includes(a.screeningType) || !["POTENTIAL", "REVIEW", "CONFIRMED", "CLEARED", "FALSE_POSITIVE"].includes(a.status)) throw new Error("INVALID_SCREENING");
         const provider = await context.prisma.providerConnection.findFirst({ where: { tenantId, adapterId: "house-aml", status: "ACTIVE" } });
         if (!provider) throw new Error("AML_PROVIDER_UNAVAILABLE");
-        const result = { externalRef: `screening:${a.playerId}:${(0, import_node_crypto12.randomBytes)(12).toString("hex")}` };
+        const result = { externalRef: `screening:${a.playerId}:${(0, import_node_crypto14.randomBytes)(12).toString("hex")}` };
         return context.prisma.$transaction(async (tx) => {
-          await assertCurrentActor(tx, context, tenantId, "canManageCompliance");
+          await assertCurrentActor(tx, context, tenantId, "canManageAml");
           const player = await tx.player.findFirst({ where: { id: a.playerId, tenantId } });
           if (!player) throw new Error("Not found");
           let aml = await tx.aMLCase.findFirst({ where: { tenantId, playerId: player.id, status: { not: "CLOSED" } }, orderBy: { createdAt: "desc" } });
@@ -5533,8 +6376,8 @@ var init_sportsbook_full = __esm({
         });
       },
       runSafeguardingReconciliation: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canManageFinance"), asset = nonnegativeMoney(a.assetMinor, "INVALID_ASSET_AMOUNT"), asOf = strictUtcInstant(a.asOf, "INVALID_AS_OF");
-        if (asOf.getTime() > Date.now()) throw new Error("AS_OF_IN_FUTURE");
+        const tenantId = await requireTenant(context, "canManageFinance"), asset = nonnegativeMoney(a.assetMinor, "INVALID_ASSET_AMOUNT"), asOf = await operatorInstant(context, tenantId, a.asOf, "AS_OF");
+        if (asOf.getTime() > Date.now() + 6e4) throw new Error("AS_OF_IN_FUTURE");
         return context.prisma.$transaction(async (tx) => {
           await assertCurrentActor(tx, context, tenantId, "canManageFinance");
           const account = await tx.safeguardingAccount.findFirst({ where: { id: a.accountId, tenantId, status: "ACTIVE" } });
@@ -5724,32 +6567,38 @@ var init_sportsbook_full = __esm({
           return true;
         });
       },
+      // Exports are CSV files built from the operator's own records. Sensitivity follows the data set, never the form;
+      // restricted sets wait for a second person. The file is rebuilt from the saved window on each download.
       requestDataExport: async (_r, a, context) => {
-        const tenantId = await requireTenant(context, "canReadAudit"), scope = object(a.scope, "INVALID_EXPORT_SCOPE"), expiresAt = await operatorInstant(context, tenantId, a.expiresAt, "EXPIRES_AT");
-        if (expiresAt <= /* @__PURE__ */ new Date()) throw new Error("INVALID_EXPIRY");
-        const requiresApproval = ["RESTRICTED_PII", "RESTRICTED_FINANCIAL", "RESTRICTED_REGULATORY"].includes(a.classification), payloadHash = evidenceHash({ type: a.type, classification: a.classification, scope, expiresAt });
-        assertArtifactDeliveryHasHandler("export.requested.v1");
+        const tenantId = await requireTenant(context, "canReadAudit"), raw = object(a.scope, "INVALID_EXPORT_SCOPE");
+        if (!EXPORT_TYPES.includes(a.type)) throw new Error("INVALID_EXPORT_TYPE");
+        const type = a.type, classification = EXPORT_CLASSIFICATION[type], from = await operatorInstant(context, tenantId, raw.from, "WINDOW_FROM"), to = await operatorInstant(context, tenantId, raw.to, "WINDOW_TO");
+        if (from >= to) throw new Error("INVALID_REPORT_PERIOD");
+        const expiresAt = new Date(Date.now() + 7 * 864e5), scope = { from: from.toISOString(), to: to.toISOString() };
+        const requiresApproval = classification.startsWith("RESTRICTED_"), payloadHash = evidenceHash({ type, classification, scope });
         return context.prisma.$transaction(async (tx) => {
           await assertCurrentActor(tx, context, tenantId, "canReadAudit");
-          let approval = null;
-          if (requiresApproval) approval = await tx.approvalRequest.create({ data: { tenantId, action: `DATA_EXPORT:${a.type}:${a.classification}`, payloadHash, ...approvalReview({ type: a.type, classification: a.classification, scope, expiresAt }), requesterId: context.session.itemId, status: "PENDING", reason: "RESTRICTED_EXPORT" } });
-          const row = await tx.dataExport.create({ data: { tenantId, requestedBy: context.session.itemId, type: a.type, scope, classification: a.classification, status: requiresApproval ? "PENDING" : "GENERATING", rowCount: 0, expiresAt, approvalRequestId: approval?.id } });
-          await appendAudit(tx, tenantId, context.session.itemId, "export.requested", "DataExport", row.id, a.classification, { payloadHash, approvalId: approval?.id ?? null });
+          let approval = null, built = null;
+          if (requiresApproval) approval = await tx.approvalRequest.create({ data: { tenantId, action: `DATA_EXPORT:${type}:${classification}`, payloadHash, ...approvalReview({ type, classification, scope }), requesterId: context.session.itemId, status: "PENDING", reason: "Restricted data leaves the system as a file" } });
+          else built = await buildDataExport(tx, tenantId, type, from, to);
+          const row = await tx.dataExport.create({ data: { tenantId, requestedBy: context.session.itemId, type, scope, classification, status: built ? "READY" : "PENDING", rowCount: built?.rowCount ?? 0, contentHash: built?.contentHash ?? "", expiresAt, approvalRequestId: approval?.id } });
+          await appendAudit(tx, tenantId, context.session.itemId, "export.requested", "DataExport", row.id, classification, { payloadHash, approvalId: approval?.id ?? null, rowCount: built?.rowCount ?? null, contentHash: built?.contentHash ?? null });
           return row.id;
-        });
+        }, { timeout: 6e4 });
       },
       applyApprovedDataExport: async (_r, a, context) => {
         const tenantId = await requireTenant(context, "canReadAudit");
-        assertArtifactDeliveryHasHandler("export.requested.v1");
         return context.prisma.$transaction(async (tx) => {
           const row = await tx.dataExport.findFirst({ where: { id: a.exportId, tenantId, status: "PENDING" } });
           if (!row) throw new Error("Not found");
-          const payloadHash = evidenceHash({ type: row.type, classification: row.classification, scope: row.scope, expiresAt: row.expiresAt });
+          const scope = row.scope;
+          const payloadHash = evidenceHash({ type: row.type, classification: row.classification, scope });
           await approved(tx, context, "canReadAudit", tenantId, a.approvalId, `DATA_EXPORT:${row.type}:${row.classification}`, payloadHash);
-          await tx.dataExport.update({ where: { id: row.id }, data: { status: "GENERATING" } });
-          await appendAudit(tx, tenantId, context.session.itemId, "export.approved", "DataExport", row.id, "DUAL_APPROVED", { approvalId: a.approvalId, payloadHash });
+          const built = await buildDataExport(tx, tenantId, row.type, new Date(scope.from), new Date(scope.to));
+          await tx.dataExport.update({ where: { id: row.id }, data: { status: "READY", rowCount: built.rowCount, contentHash: built.contentHash, expiresAt: new Date(Date.now() + 7 * 864e5) } });
+          await appendAudit(tx, tenantId, context.session.itemId, "export.approved", "DataExport", row.id, "DUAL_APPROVED", { approvalId: a.approvalId, payloadHash, rowCount: built.rowCount, contentHash: built.contentHash });
           return true;
-        });
+        }, { timeout: 6e4 });
       }
     } };
   }
@@ -5802,11 +6651,12 @@ function nextProjection(current, change, now = /* @__PURE__ */ new Date()) {
     asOf: now
   };
 }
-var postedChange, releaseChange, captureChange;
+var postedChange, reserveChange, releaseChange, captureChange;
 var init_balance = __esm({
   "features/sportsbook/domain/balance.ts"() {
     "use strict";
     postedChange = (delta) => ({ postedDelta: delta, availableDelta: delta });
+    reserveChange = (amount) => ({ postedDelta: 0n, availableDelta: -amount });
     releaseChange = (amount) => ({ postedDelta: 0n, availableDelta: amount });
     captureChange = (amount) => ({ postedDelta: -amount, availableDelta: 0n });
   }
@@ -5865,7 +6715,7 @@ async function createPaymentFunction({ amount, currency, opaqueData, cart, order
       }
     };
   }
-  const invoiceNumber = ref(String(order?.displayId || order?.orderNumber || order?.id || cart?.id || "order"));
+  const invoiceNumber = ref(String(order?.displayId || order?.orderNumber || order?.id || cart?.id || idempotencyKey || "order"));
   const result = await call(
     "createTransactionRequest",
     {
@@ -5940,9 +6790,25 @@ async function refundPaymentFunction({ paymentId, amount, currency, idempotencyK
   const ok = result.messages?.resultCode === "Ok" && tx?.responseCode === "1";
   return { status: ok ? "refunded" : "unknown", amount: refundAmount, currency: currency || "USD", data: tx, error: ok ? void 0 : transactionError(result), method: "refund" };
 }
+async function findTransIdByInvoice(invoiceNumber) {
+  const match = (list9) => (list9 || []).find((t2) => t2?.invoiceNumber === invoiceNumber)?.transId ?? null;
+  const unsettled = await call("getUnsettledTransactionListRequest", { sorting: { orderBy: "submitTimeUTC", orderDescending: true }, paging: { limit: 1e3, offset: 1 } });
+  const found = match(unsettled?.transactions);
+  if (found) return String(found);
+  const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 19);
+  const batches = await call("getSettledBatchListRequest", { firstSettlementDate: day(-7), lastSettlementDate: day(0) });
+  for (const batch of [...batches?.batchList || []].reverse()) {
+    const list9 = await call("getTransactionListRequest", { batchId: batch.batchId, sorting: { orderBy: "submitTimeUTC", orderDescending: true }, paging: { limit: 1e3, offset: 1 } });
+    const hit = match(list9?.transactions);
+    if (hit) return String(hit);
+  }
+  return null;
+}
 async function getPaymentStatusFunction({ paymentId }) {
   if (!paymentId) throw new Error("Payment reference is required");
-  const result = await call("getTransactionDetailsRequest", { transId: paymentId });
+  const transId = /^\d+$/.test(paymentId) ? paymentId : await findTransIdByInvoice(ref(paymentId));
+  if (!transId) return { status: "unknown", error: "No Authorize.net transaction for this payment yet" };
+  const result = await call("getTransactionDetailsRequest", { transId });
   const transaction = result.transaction;
   if (!transaction) return { status: "unknown", error: transactionError(result) };
   const status3 = mapTransactionStatus(transaction.transactionStatus);
@@ -5963,19 +6829,19 @@ async function handleWebhookFunction({ rawBody, headers = {} }) {
   if (!signatureKey) throw new Error("Authorize.net webhook signature key is not configured");
   if (!rawBody) throw new Error("Raw webhook body is required");
   const supplied = String(headers["x-anet-signature"] || "").toLowerCase();
-  const expected = `sha512=${(0, import_node_crypto13.createHmac)("sha512", signatureKey).update(rawBody).digest("hex")}`;
+  const expected = `sha512=${(0, import_node_crypto15.createHmac)("sha512", signatureKey).update(rawBody).digest("hex")}`;
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !(0, import_node_crypto13.timingSafeEqual)(a, b)) throw new Error("Webhook signature verification failed");
+  if (a.length !== b.length || !(0, import_node_crypto15.timingSafeEqual)(a, b)) throw new Error("Webhook signature verification failed");
   const event = JSON.parse(rawBody);
   return { isValid: true, event: { ...event, id: event.notificationId }, type: String(event.eventType || ""), resource: event.payload || {} };
 }
-var import_node_crypto13, isProduction, endpoint, ref, dollars, cents, STATUS;
+var import_node_crypto15, isProduction, endpoint, ref, dollars, cents, STATUS;
 var init_authorizenet = __esm({
   "features/integrations/payment/authorizenet.ts"() {
     "use strict";
-    import_node_crypto13 = require("node:crypto");
-    isProduction = () => process.env.AUTHORIZENET_ENV === "production";
+    import_node_crypto15 = require("node:crypto");
+    isProduction = () => false;
     endpoint = () => isProduction() ? "https://api.authorize.net/xml/v1/request.api" : "https://apitest.authorize.net/xml/v1/request.api";
     ref = (value) => value.replace(/[^A-Za-z0-9-]/g, "").slice(-20);
     dollars = (minor2) => (minor2 / 100).toFixed(2);
@@ -5997,6 +6863,16 @@ var init_authorizenet = __esm({
       FDSPendingReview: "unknown",
       FDSAuthorizedPendingReview: "unknown"
     };
+  }
+});
+
+// features/integrations/payment/real-money-guard.ts
+function assertTestStripeKey(key2) {
+  if (!/^(sk|rk)_test_/.test(key2)) throw new Error("REAL_MONEY_DISABLED");
+}
+var init_real_money_guard = __esm({
+  "features/integrations/payment/real-money-guard.ts"() {
+    "use strict";
   }
 });
 
@@ -6079,10 +6955,10 @@ async function generatePaymentLinkFunction2({ paymentId }) {
   return `https://dashboard.stripe.com/${live ? "" : "test/"}payments/${paymentId}`;
 }
 async function handleWebhookFunction2({ rawBody, headers }) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret) throw new Error("Stripe webhook secret is not configured");
+  const secret2 = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret2) throw new Error("Stripe webhook secret is not configured");
   if (!rawBody) throw new Error("Raw webhook body is required");
-  const event = client().webhooks.constructEvent(rawBody, headers?.["stripe-signature"] ?? "", secret);
+  const event = client().webhooks.constructEvent(rawBody, headers?.["stripe-signature"] ?? "", secret2);
   return { isValid: true, event, type: event.type, resource: event.data.object };
 }
 function stripePublishableKey() {
@@ -6093,11 +6969,13 @@ var import_stripe, STRIPE_PAYMENT_METHOD_DESCRIPTOR, client, keyMetadata, STATUS
 var init_stripe = __esm({
   "features/integrations/payment/stripe.ts"() {
     "use strict";
+    init_real_money_guard();
     import_stripe = __toESM(require("stripe"));
     STRIPE_PAYMENT_METHOD_DESCRIPTOR = "stripe.payment_method";
     client = () => {
       const key2 = process.env.STRIPE_SECRET_KEY;
       if (!key2) throw new Error("Stripe secret key is not configured");
+      assertTestStripeKey(key2);
       return new import_stripe.default(key2, { apiVersion: "2025-08-27.basil", maxNetworkRetries: 2, timeout: 3e4 });
     };
     keyMetadata = (idempotencyKey) => idempotencyKey.slice(0, 255);
@@ -6375,7 +7253,13 @@ var init_sportsbook_checkout = __esm({
             const cash = await tx.ledgerAccount.findFirst({ where: { tenantId, playerId: deposit.playerId, key: "PLAYER_CASH", currency: deposit.currency } });
             if (!cash) throw new Error("WALLET_UNAVAILABLE");
             const projection = await lockedProjection2(tx, tenantId, cash.id);
-            if (!existing && BigInt(projection.availableMinor) < BigInt(deposit.amountMinor)) throw new Error("INSUFFICIENT_WALLET_FUNDS");
+            const hold = await tx.hold.findFirst({ where: { tenantId, purposeType: "REFUND", purposeId: refundKey } });
+            if (hold?.status !== "ACTIVE" && !(existing && !hold)) {
+              if (BigInt(projection.availableMinor) < BigInt(deposit.amountMinor)) throw new Error("INSUFFICIENT_WALLET_FUNDS");
+              if (hold) await tx.hold.update({ where: { id: hold.id }, data: { status: "ACTIVE", version: { increment: 1 } } });
+              else await tx.hold.create({ data: { tenantId, accountId: cash.id, purposeType: "REFUND", purposeId: refundKey, amountMinor: String(deposit.amountMinor), status: "ACTIVE", expiresAt: null, version: 1 } });
+              await tx.balanceProjection.create({ data: { tenantId, accountId: cash.id, ...nextProjection(projection, reserveChange(BigInt(deposit.amountMinor))) } });
+            }
             const intent = existing ?? await tx.paymentIntent.create({ data: {
               tenantId,
               playerId: deposit.playerId,
@@ -6400,7 +7284,15 @@ var init_sportsbook_checkout = __esm({
           } catch {
           }
           if (outcome.status !== "SUCCEEDED") {
-            await context.prisma.paymentIntent.updateMany({ where: { id: p2.intentId, tenantId, status: { in: ["PROCESSING", "PENDING", "UNKNOWN"] } }, data: { status: outcome.status === "FAILED" ? "FAILED" : "UNKNOWN" } });
+            await serializable2(context.prisma, async (tx) => {
+              await tx.paymentIntent.updateMany({ where: { id: p2.intentId, tenantId, status: { in: ["PROCESSING", "PENDING", "UNKNOWN"] } }, data: { status: outcome.status === "FAILED" ? "FAILED" : "UNKNOWN" } });
+              if (outcome.status !== "FAILED") return;
+              const hold = await tx.hold.findFirst({ where: { tenantId, purposeType: "REFUND", purposeId: refundKey, status: "ACTIVE" } });
+              if (!hold) return;
+              await tx.hold.update({ where: { id: hold.id }, data: { status: "RELEASED", version: { increment: 1 } } });
+              const projection = await lockedProjection2(tx, tenantId, hold.accountId);
+              await tx.balanceProjection.create({ data: { tenantId, accountId: hold.accountId, ...nextProjection(projection, releaseChange(BigInt(hold.amountMinor))) } });
+            });
             throw new Error("REFUND_NOT_CONFIRMED");
           }
           return serializable2(context.prisma, async (tx) => {
@@ -6415,8 +7307,10 @@ var init_sportsbook_checkout = __esm({
             const now = /* @__PURE__ */ new Date();
             await postJournal(tx, tenantId, reverseJournal(original, `deposit-refund:${p2.depositId}`), p2.depositId);
             const projection = await lockedProjection2(tx, tenantId, cashEntry.accountId);
-            if (BigInt(projection.availableMinor) < BigInt(p2.amountMinor)) throw new Error("INSUFFICIENT_WALLET_FUNDS");
-            await tx.balanceProjection.create({ data: { tenantId, accountId: cashEntry.accountId, ...nextProjection(projection, postedChange(-BigInt(p2.amountMinor)), now) } });
+            const hold = await tx.hold.findFirst({ where: { tenantId, purposeType: "REFUND", purposeId: refundKey, status: "ACTIVE" } });
+            if (hold) await tx.hold.update({ where: { id: hold.id }, data: { status: "CAPTURED", version: { increment: 1 } } });
+            else if (BigInt(projection.availableMinor) < BigInt(p2.amountMinor)) throw new Error("INSUFFICIENT_WALLET_FUNDS");
+            await tx.balanceProjection.create({ data: { tenantId, accountId: cashEntry.accountId, ...nextProjection(projection, hold ? captureChange(BigInt(p2.amountMinor)) : postedChange(-BigInt(p2.amountMinor)), now) } });
             await tx.paymentIntent.update({ where: { id: p2.intentId }, data: { status: "SUCCEEDED", completedAt: now, providerSessionReference: outcome.externalRef } });
             await tx.paymentAttempt.create({ data: { tenantId, paymentIntentId: p2.intentId, attempt: 1, externalReference: outcome.externalRef, status: "SUCCEEDED", reasonCode: outcome.method === "void" ? "PROCESSOR_VOID" : "PROCESSOR_REFUND" } });
             await tx.paymentIntent.update({ where: { id: p2.depositId }, data: { status: "CANCELLED" } });
@@ -6430,8 +7324,22 @@ var init_sportsbook_checkout = __esm({
 });
 
 // features/keystone/mutations/index.ts
+function scopeEmailMutations(schema) {
+  const fields = schema.getMutationType()?.getFields() ?? {};
+  for (const name of EMAIL_SCOPED_MUTATIONS) {
+    const field = fields[name];
+    const resolve = field?.resolve;
+    if (!field || !resolve) continue;
+    field.resolve = async (root, args, context, info) => {
+      const raw = String(args?.email ?? "");
+      const tenantId = await operatorLoginTenant(context.prisma, raw) ?? await operatorLoginTenant(context.prisma, raw.trim().toLowerCase());
+      return runWithTenantScope(tenantId, () => resolve(root, args, context, info));
+    };
+  }
+  return schema;
+}
 function extendGraphqlSchema(baseSchema) {
-  return (0, import_schema.mergeSchemas)({
+  return scopeEmailMutations((0, import_schema.mergeSchemas)({
     schemas: [baseSchema],
     typeDefs: [graphql5`
       type Query {
@@ -6446,19 +7354,22 @@ function extendGraphqlSchema(baseSchema) {
         createInitialUser
       }
     }, sportsbookResolvers, sportsbookFullResolvers, sportsbookCheckoutResolvers]
-  });
+  }));
 }
-var import_schema, graphql5;
+var import_schema, graphql5, EMAIL_SCOPED_MUTATIONS;
 var init_mutations = __esm({
   "features/keystone/mutations/index.ts"() {
     "use strict";
     import_schema = require("@graphql-tools/schema");
+    init_identity_bootstrap();
+    init_tenant_scope();
     init_redirectToInit();
     init_createInitialUser();
     init_sportsbook();
     init_sportsbook_full();
     init_sportsbook_checkout();
     graphql5 = String.raw;
+    EMAIL_SCOPED_MUTATIONS = ["authenticateUserWithPassword", "sendUserPasswordResetLink", "redeemUserPasswordResetToken"];
   }
 });
 
@@ -6789,13 +7700,55 @@ model RetainedStarterTodoImageLink {
   }
 });
 
+// features/keystone/mcp-oauth/session.ts
+async function resolveMcpAccessToken(context, token, listKey = "User") {
+  try {
+    const sudo = context.sudo();
+    const record = await sudo.db.OAuthToken.findOne({ where: { token: digestToken(token) } });
+    if (!record || record.tokenType !== "access_token" || record.isRevoked !== "false" || !record.userId || !record.expiresAt || new Date(record.expiresAt).getTime() <= Date.now()) {
+      return void 0;
+    }
+    const app = await sudo.db.OAuthApp.findOne({ where: { clientId: record.clientId } });
+    if (!app || app.status !== "active") return void 0;
+    const mcp = {
+      clientId: record.clientId,
+      scopes: storedScopes(record.scopes),
+      tokenId: String(record.id)
+    };
+    return { itemId: String(record.userId), listKey, mcp };
+  } catch {
+    return void 0;
+  }
+}
+function withMcpBearerSessions(strategy, listKey = "User") {
+  return {
+    ...strategy,
+    async get({ context }) {
+      const token = bearerToken(context?.req?.headers?.authorization);
+      if (isMcpAccessToken(token)) return resolveMcpAccessToken(context, token, listKey);
+      return strategy.get({ context });
+    }
+  };
+}
+var init_session = __esm({
+  "features/keystone/mcp-oauth/session.ts"() {
+    "use strict";
+    init_core();
+  }
+});
+
 // features/keystone/index.ts
-var import_auth4, import_core7, import_config, import_session, databaseURL, sessionSecret, sessionConfig, baseSession, sessionStrategy, withAuth, keystone_default;
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+var import_auth4, import_core12, import_config, import_session, databaseURL, sessionSecret, sessionConfig, cookieSession, baseSession, sessionStrategy, withAuth, keystone_default;
 var init_keystone = __esm({
   "features/keystone/index.ts"() {
     "use strict";
     import_auth4 = require("@keystone-6/auth");
-    import_core7 = require("@keystone-6/core");
+    import_core12 = require("@keystone-6/core");
     import_config = require("dotenv/config");
     init_models();
     init_ui_create_access();
@@ -6805,15 +7758,18 @@ var init_keystone = __esm({
     init_tenant_scope();
     init_identity_bootstrap();
     init_database_url();
+    init_session();
+    init_core();
     databaseURL = process.env.DATABASE_URL;
     if (!databaseURL) throw new Error("DATABASE_URL is required");
-    sessionSecret = process.env.SESSION_SECRET;
-    if (!sessionSecret || sessionSecret.length < 32) throw new Error("SESSION_SECRET must be at least 32 characters");
+    sessionSecret = requiredEnv("SESSION_SECRET");
+    if (sessionSecret.length < 32) throw new Error("SESSION_SECRET must be at least 32 characters long");
     sessionConfig = {
       maxAge: 60 * 60 * 24 * 30,
       secret: sessionSecret
     };
-    baseSession = (0, import_session.statelessSessions)(sessionConfig);
+    cookieSession = (0, import_session.statelessSessions)(sessionConfig);
+    baseSession = withMcpBearerSessions(cookieSession);
     sessionStrategy = {
       ...baseSession,
       async start(args) {
@@ -6825,7 +7781,7 @@ var init_keystone = __esm({
         const user = await bootstrapOperatorIdentity(args.context.prisma, String(session.itemId));
         if (!user) return void 0;
         const resetAt = user.passwordResetRedeemedAt ? new Date(user.passwordResetRedeemedAt).getTime() : 0;
-        if (resetAt && !(Number(session.issuedAt) > resetAt)) return void 0;
+        if (!session.mcp && resetAt && !(Number(session.issuedAt) > resetAt)) return void 0;
         return session;
       }
     };
@@ -6849,6 +7805,9 @@ var init_keystone = __esm({
       canTrade
       canManageRisk
       canManageCompliance
+      canManageAml
+      canManageMarketing
+      canReadOperations
       canManageFinance
       canManageIntegrations
       canApproveSensitiveActions
@@ -6857,7 +7816,7 @@ var init_keystone = __esm({
   `
     }));
     keystone_default = withAuth(
-      (0, import_core7.config)({
+      (0, import_core12.config)({
         db: {
           provider: "postgresql",
           url: pooledDatabaseUrl(databaseURL, "web"),

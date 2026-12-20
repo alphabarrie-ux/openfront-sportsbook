@@ -1,16 +1,6 @@
 import { cn } from "@/lib/utils";
-import localFont from "next/font/local";
-import { LogoIcon } from "./LogoIcon";
-
-// Bundled from npm (@fontsource-variable/syne, OFL-1.1); no Google Fonts fetch at build time.
-const syne = localFont({
-  src: "../../../node_modules/@fontsource-variable/syne/files/syne-latin-wght-normal.woff2",
-  weight: "400 800",
-  display: "swap",
-  adjustFontFallback: false,
-});
-
-const LOGO_COLOR = "#e11d48";
+import { LIONBET_NAME } from "@/features/dashboard/lib/lionbet-brand";
+import { LionMark } from "./LionMark";
 
 interface LogoProps {
   className?: string;
@@ -19,6 +9,7 @@ interface LogoProps {
   variant?: "default" | "sidebar";
 }
 
+/** LionBet staff wordmark: the lion tile, the name, and a small "Staff" line. */
 export const Logo = ({
   className,
   textClassName,
@@ -28,43 +19,27 @@ export const Logo = ({
   const isSidebar = variant === "sidebar";
 
   return (
-    <div
-      className={cn(
-        className,
-        "flex items-center text-left",
-        isSidebar ? "gap-1.5" : "gap-3",
-      )}
-    >
-      <LogoIcon
-        className={cn("shrink-0", isSidebar ? "size-5" : "size-8", iconClassName)}
-        color={LOGO_COLOR}
-        suffix="-full"
-      />
-      <div className={cn("flex flex-col justify-center", isSidebar ? "-mt-0.5" : "-mt-1")}>
+    <div className={cn(className, "flex items-center text-left", isSidebar ? "gap-2" : "gap-3")}>
+      <LionMark className={cn(isSidebar ? "size-6" : "size-10", iconClassName)} />
+      <div className="flex flex-col justify-center">
         <span
           className={cn(
-            syne.className,
             textClassName,
             "font-semibold tracking-tight text-foreground",
-            isSidebar ? "text-[15px] leading-none" : "text-xl",
+            isSidebar ? "text-[15px] leading-none" : "text-xl leading-tight",
           )}
         >
-          open<span className="font-normal">front</span>
+          {LIONBET_NAME}
         </span>
         <span
           className={cn(
-            syne.className,
             "font-bold uppercase text-muted-foreground",
-            isSidebar
-              ? "mt-0.5 text-[8px] leading-none tracking-[0.14em]"
-              : "text-[10px] tracking-wider",
+            isSidebar ? "mt-0.5 text-[8px] leading-none tracking-[0.14em]" : "text-[10px] tracking-wider",
           )}
         >
-          Sportsbook
+          Staff
         </span>
       </div>
     </div>
   );
 };
-
-export { LogoIcon };
