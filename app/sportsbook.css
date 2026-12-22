@@ -49,15 +49,16 @@
   --color-sb-card: #1c1e24;
   --color-sb-line: #373940;
   --color-sb-mute: #b3b5c1;
-  --color-sb-brand: #e3fc69;
-  --color-sb-soft: #364127;
+  --color-sb-brand: #d4af37;
+  --color-sb-soft: #3a3320;
   --color-sb-well: #282a32;
   --color-sb-night: #303241;
   --color-sb-board: #32343a;
   --color-sb-live: #ff816e;
   --color-sb-win: #92efb4;
   --color-sb-wait: #ffc679;
-  --color-sb-flood: #e3fc69;
+  --color-sb-info: #82caff;
+  --color-sb-flood: #d4af37;
   --font-sb-display: var(--font-geist-sans), sans-serif;
   --font-sb-mono: var(--font-geist-mono), monospace;
 }
@@ -500,7 +501,7 @@
   cursor: not-allowed;
 }
 .price:enabled:hover {
-  background: #434750;
+  background: #3b3f48;
 }
 .price[aria-pressed='true'],
 .price[aria-pressed='true']:hover {
@@ -553,7 +554,7 @@
   background: #393c45;
 }
 .feature .price:enabled:hover {
-  background: #474a56;
+  background: #3f424d;
 }
 .feature .price[aria-pressed='true'] {
   background: var(--acid);

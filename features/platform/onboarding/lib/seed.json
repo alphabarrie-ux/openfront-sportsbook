@@ -25,7 +25,7 @@
     "sports": [
       {
         "key": "football",
-        "name": "Football",
+        "name": "American football",
         "competitions": [
           {
             "key": "northern-gridiron-conference",
@@ -70,7 +70,7 @@
       },
       {
         "key": "soccer",
-        "name": "Soccer",
+        "name": "Football",
         "competitions": [
           {
             "key": "harbor-league",

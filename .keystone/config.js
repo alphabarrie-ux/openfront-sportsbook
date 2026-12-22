@@ -1988,7 +1988,7 @@ var init_seed = __esm({
         sports: [
           {
             key: "football",
-            name: "Football",
+            name: "American football",
             competitions: [
               {
                 key: "northern-gridiron-conference",
@@ -2033,7 +2033,7 @@ var init_seed = __esm({
           },
           {
             key: "soccer",
-            name: "Soccer",
+            name: "Football",
             competitions: [
               {
                 key: "harbor-league",

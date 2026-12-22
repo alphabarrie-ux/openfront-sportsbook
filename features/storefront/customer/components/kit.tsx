@@ -9,7 +9,7 @@ const toneClass: Record<Tone, string> = {
   win: 'bg-sb-win',
   wait: 'bg-sb-wait',
   alert: 'bg-sb-live',
-  info: 'bg-sb-brand',
+  info: 'bg-sb-info',
   off: 'bg-sb-mute/60',
 }
 
